@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from app.ingestion.boamp import extract_cpv, iter_raw_records, parse_record
+from app.ingestion.boamp import extract_cpv, extract_detail_sections, iter_raw_records, parse_record
 
 FIXTURE = json.loads(
     (Path(__file__).parent / "fixtures" / "boamp_record_synthetique.json").read_text("utf-8")
@@ -54,3 +54,35 @@ def test_iter_raw_records_skips_corrupted_lines():
     lines = ['{"idweb": "1"}', "{corrompu", "", "[1, 2]"]
     assert list(iter_raw_records(lines)) == [{"idweb": "1"}, None, None]
     # ligne vide ignorée, JSON non-objet -> None
+
+
+def test_eforms_noise_filtered_and_rubrics_in_french():
+    # Structure calquée sur un avis eForms réel (JOUE) observé via l'API BOAMP.
+    donnees = {"ContractNotice": {
+        "cbc:ID": {"#text": "d24f9fcf-f6ec-423c-bbf2-5903f9b17849"},
+        "cac:ContractingParty": {"cbc:BuyerProfileURI": "https://marches.example.fr/profil"},
+        "cac:ProcurementProject": {
+            "cbc:Name": {"#text": "Confection et livraison de repas en liaison froide"},
+            "cbc:Description": {
+                "#text": "Préparation et livraison de repas pour les collèges du département"},
+        },
+        "efac:Company": {"cac:PostalAddress": {"cbc:StreetName": "48 Esplanade Jacques Baudot"},
+                         "cac:PartyName": {"cbc:Name": {"#text": "Conseil départemental de Test"}}},
+        "cac:SubordinateAwardingCriterion": {
+            "cbc:Description": {"#text": "Valeur technique de l'offre appréciée sur mémoire"}},
+    }}
+    sections = dict(extract_detail_sections(donnees))
+    assert set(sections) == {"Objet et description", "Critères d'attribution"}
+    text = "\n".join(sections.values())
+    assert "Esplanade" not in text and "https" not in text and "d24f9fcf" not in text
+    assert "Conseil départemental" not in text
+    assert "liaison froide" in text
+
+
+def test_deadline_prefers_gestion_local_time():
+    rec = {"idweb": "26-1", "objet": "Prestations de nettoyage de locaux",
+           "datelimitereponse": "2027-01-04T10:00:00+00:00",
+           "gestion": '{"INDEXATION": {"DATE_LIMITE_REPONSE": "2027-01-04T12:00:00+02:00"}}'}
+    n = parse_record(rec)
+    assert n.date_limite == "2027-01-04T12:00:00+02:00"
+    assert n.date_limite_ts == parse_record({**rec, "gestion": None}).date_limite_ts  # même instant
