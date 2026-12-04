@@ -14,21 +14,27 @@ EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 PHONE_RE = re.compile(r"(?<!\d)(?:\+33\s?|0033\s?|0)[1-9](?:[\s.\-]?\d{2}){4}(?!\d)")
 
 # Clés JSON (DONNEES / GESTION) dont la valeur est une donnée personnelle de contact.
-PII_KEY_RE = re.compile(
-    r"(mel|e-?mail|courriel|tel(ephone)?|fax|portable|contact|personne|interlocuteur|"
-    r"correspondant|signataire|prenom)",
-    re.IGNORECASE,
-)
+# Comparaison par MOTS de la clé (camelCase, '_', ':', '-') et non par sous-chaîne :
+# sinon "datelimitereponse" (contient "tel") serait supprimé à tort -> bug observé
+# sur les vraies données BOAMP et corrigé ici.
+PII_TOKENS = {
+    "mel", "mail", "email", "courriel", "tel", "telephone", "telefax", "fax", "portable",
+    "contact", "contacts", "personne", "interlocuteur", "correspondant", "signataire", "prenom",
+}
+_TOKEN_SPLIT_RE = re.compile(r"[^A-Za-z]+|(?<=[a-z])(?=[A-Z])")
+# Rétro-compatibilité : clés compactes fréquentes dans les formulaires nationaux.
+_PII_COMPACT = {"nomcontact", "telcontact", "melcontact", "adressemail", "adressemel"}
+
+
+def is_pii_key(key: str) -> bool:
+    tokens = {t.lower() for t in _TOKEN_SPLIT_RE.split(str(key)) if t}
+    return bool(tokens & PII_TOKENS) or str(key).lower() in _PII_COMPACT
 
 
 def scrub_text(text: str) -> str:
     """Masque e-mails et numéros de téléphone dans un texte libre."""
     text = EMAIL_RE.sub("[EMAIL]", text)
     return PHONE_RE.sub("[TEL]", text)
-
-
-def is_pii_key(key: str) -> bool:
-    return bool(PII_KEY_RE.search(key))
 
 
 def scrub_record(obj: object) -> object:

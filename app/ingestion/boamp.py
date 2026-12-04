@@ -107,17 +107,72 @@ def extract_cpv(donnees: object) -> list[str]:
     return found
 
 
+def _strip_ns(key: str) -> str:
+    return re.sub(r"^(cbc|cac|efac|efbc|efext)[:_]", "", key, flags=re.IGNORECASE)
+
+
 def _humanize(key: str) -> str:
-    key = re.sub(r"^(cbc|cac|efac|efbc|efext)[:_]", "", key, flags=re.IGNORECASE)
-    key = re.sub(r"([a-z])([A-Z])", r"\1 \2", key).replace("_", " ").strip()
+    key = re.sub(r"([a-z])([A-Z])", r"\1 \2", _strip_ns(key)).replace("_", " ").strip()
     return key[:1].upper() + key[1:] if key else "Détails"
 
 
-def extract_detail_sections(donnees: object) -> list[tuple[str, str]]:
-    """Regroupe les feuilles textuelles de ``donnees`` par rubrique (2e niveau du chemin).
+# Feuilles sans valeur sémantique observées dans les vraies données (eForms, FNS, MAPA) :
+# URL, adresses postales, identifiants techniques, noms d'organismes (déjà en synthèse).
+_NOISE_KEY_RE = re.compile(
+    r"(uri|url|website|endpoint|street|postal|address|adresse|voie|cityname|ville|codepostal|"
+    r"country|companyid|identifier|^id$|nomofficiel|partyname|organisme|acheteurpublic)",
+    re.IGNORECASE,
+)
+_ID_LIKE_RE = re.compile(r"^[0-9A-Fa-f-]{16,}$|^[A-Z0-9_./-]+$")
+_MIN_WORDS = 4
 
-    - les clés de contact (PII) sont ignorées et les PII résiduelles masquées ;
-    - les doublons et les valeurs trop courtes (codes, booléens) sont écartés.
+# Rubriques lisibles en français (clé parente -> titre), relevées sur l'API BOAMP réelle.
+_RUBRIC_FR = {
+    "procurementproject": "Objet et description",
+    "contractexecutionrequirement": "Conditions d'exécution",
+    "subordinateawardingcriterion": "Critères d'attribution",
+    "awardingcriterion": "Critères d'attribution",
+    "criteresattrib": "Critères d'attribution",
+    "criterepondere": "Critères d'attribution",
+    "selectioncriteria": "Critères de sélection",
+    "period": "Durée",
+    "duree": "Durée",
+    "presentationperiod": "Délais de remise",
+    "contractextension": "Options et reconductions",
+    "paymentterms": "Modalités de paiement",
+    "requiredfinancialguarantee": "Garanties financières",
+    "tenderingterms": "Conditions de la consultation",
+    "tenderingprocess": "Procédure",
+    "lot": "Lots",
+    "naturemarche": "Nature du marché",
+    "procedure": "Conditions de participation",
+    "justifications": "Justificatifs demandés",
+    "caracteristiques": "Caractéristiques",
+    "conditions": "Conditions",
+    "description": "Description",
+    "informcomplementaire": "Informations complémentaires",
+    "renseignements": "Renseignements complémentaires",
+}
+
+
+def _rubric_for(path: tuple[str, ...]) -> str:
+    keys = [_strip_ns(k) for k in path if k != "#text"]
+    parents = keys[:-1] or keys
+    for key in reversed(parents):
+        title = _RUBRIC_FR.get(key.lower())
+        if title:
+            return title
+    return _humanize(parents[-1]) if parents else "Détails"
+
+
+def extract_detail_sections(donnees: object) -> list[tuple[str, str]]:
+    """Regroupe les textes descriptifs de ``donnees`` par rubrique lisible.
+
+    Règles issues de l'analyse des vraies données BOAMP (formulaires eForms, FNS, MAPA) :
+    - clés de contact (PII) ignorées, PII résiduelles masquées ;
+    - bruit écarté : URL, adresses, identifiants techniques (UUID, codes), noms d'organismes ;
+    - seuls les textes d'au moins 4 mots sont conservés (descriptions, conditions, critères) ;
+    - doublons supprimés, volume borné par avis.
     """
     grouped: dict[str, list[str]] = {}
     seen: set[str] = set()
@@ -125,19 +180,31 @@ def extract_detail_sections(donnees: object) -> list[tuple[str, str]]:
     for path, value in _walk(donnees):
         if not isinstance(value, str) or any(is_pii_key(p) for p in path):
             continue
-        text = normalize_text(value)
-        if len(text) < _MIN_LEAF_CHARS or not re.search(r"[A-Za-zÀ-ÿ]{3}", text):
+        if any(_NOISE_KEY_RE.search(_strip_ns(p)) for p in path if p != "#text"):
             continue
-        if text in seen:
+        text = normalize_text(value)
+        if (len(text) < _MIN_LEAF_CHARS or len(text.split()) < _MIN_WORDS
+                or "http" in text or _ID_LIKE_RE.match(text)
+                or not re.search(r"[A-Za-zÀ-ÿ]{3}", text) or text in seen):
             continue
         seen.add(text)
-        # Rubrique = clé parente de la feuille (ex. 'description', 'lots', 'conditions').
-        rubric = _humanize(path[-2] if len(path) > 1 else (path[0] if path else "Détails"))
-        grouped.setdefault(rubric, []).append(scrub_text(text))
+        grouped.setdefault(_rubric_for(path), []).append(scrub_text(text))
         total += len(text)
         if total > _MAX_DETAIL_CHARS:
             break
     return [(name, "\n".join(parts)) for name, parts in grouped.items()]
+
+
+def deadline_from_gestion(gestion: object) -> str | None:
+    """Date limite avec le VRAI fuseau horaire, lue dans ``gestion`` (DATE_LIMITE_REPONSE).
+
+    Le champ ``datelimitereponse`` est normalisé en UTC (+00:00) ; ``gestion`` conserve
+    l'heure locale officielle (ex. 2027-01-04T12:00:00+02:00). On privilégie ``gestion``.
+    """
+    for path, value in _walk(_load_json_field(gestion)):
+        if path and path[-1].upper() == "DATE_LIMITE_REPONSE" and value:
+            return normalize_text(value)
+    return None
 
 
 def _criteres_to_text(value: object) -> str:
@@ -190,7 +257,8 @@ def parse_record(rec: dict) -> Notice | None:
         procedure=normalize_text(_get(rec, "procedure_libelle") or _get(rec, "type_procedure")),
         famille=normalize_text(_get(rec, "famille_libelle") or _get(rec, "famille")),
         date_parution=normalize_text(_get(rec, "dateparution")) or None,
-        date_limite=normalize_text(_get(rec, "datelimitereponse")) or None,
+        date_limite=(deadline_from_gestion(_get(rec, "gestion"))
+                     or normalize_text(_get(rec, "datelimitereponse")) or None),
         url=normalize_text(_get(rec, "url_avis")) or BOAMP_URL.format(idweb=idweb),
         criteres=scrub_text(_criteres_to_text(_get(rec, "criteres"))),
     )
