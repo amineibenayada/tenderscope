@@ -11,7 +11,7 @@
 
 > *« Trouve-moi les marchés de maintenance informatique en Île-de-France dont la date limite est après le 15 janvier, et résume leurs critères d'attribution. »*
 
-Chaque jour, le **BOAMP** publie plusieurs centaines d'avis de marchés publics (≈ 1,68 M d'annonces dans le jeu de données ouvert). Les PME ratent des opportunités parce que :
+Chaque jour, le **BOAMP** publie plusieurs centaines d'avis de marchés publics (**1 733 448 annonces** dans le jeu de données ouvert au 04/12/2026, dont 1 178 535 avis de marché). Les PME ratent des opportunités parce que :
 - **les mots-clés échouent** : « infogérance », « maintenance du parc » et « support des postes de travail » désignent le même besoin ;
 - **la recherche sémantique seule échoue aussi** sur les identifiants exacts (codes CPV, n° d'avis, départements) ;
 - **les données sont hétérogènes** (formulaires nationaux, MAPA, eForms européens) et contiennent des données personnelles.
@@ -56,7 +56,7 @@ flowchart LR
 | Évaluation | Ragas (Faithfulness, Answer Relevance, Context Recall) | ⏳ S3 |
 | API | FastAPI, Pydantic v2, SSE (`sse-starlette`) | ⏳ S4 |
 | UI | Next.js 14, TailwindCSS, `@microsoft/fetch-event-source` | ⏳ S5 |
-| Qualité | Pytest (23 tests), Ruff, mypy, GitHub Actions | 🔄 S6 |
+| Qualité | Pytest (27 tests), Ruff, mypy, GitHub Actions | 🔄 S6 |
 | Déploiement | Docker multi-stage non-root, Compose prod, Kubernetes | ⏳ S7 |
 
 ## 3. Démarrage rapide
@@ -75,7 +75,7 @@ pip install -r requirements-dev.txt
 
 # 4. Données : volumétrie, puis collecte des 7 derniers jours
 python scripts/fetch_boamp.py --stats
-python scripts/fetch_boamp.py --days 7 --max 5000
+python scripts/fetch_boamp.py --reference    # corpus figé du benchmark
 
 # 5. Ingestion asynchrone dans Qdrant (+ PostgreSQL)
 python scripts/ingest.py
@@ -103,18 +103,22 @@ tenderscope/
 │   ├── fetch_boamp.py      # collecte open data
 │   ├── ingest.py           # pipeline d'ingestion asynchrone
 │   ├── search_test.py      # démo Top-k filtrée
-│   ├── build_benchmark_draft.py / benchmark_chunking.py
+│   ├── benchmark_chunking.py  # benchmark 256 vs 512 (Recall@5, MRR)
+│   └── prepare_s3.py       # préparation reranker + Ragas
 ├── data/raw/sample/        # 200 avis nettoyés des PII (le brut est ignoré par Git)
 ├── data/benchmark/         # questions de benchmark (vérité terrain)
 ├── docs/S1/  docs/S2/      # cadrage, backlog, choix Vector DB, chunking, benchmark
 ├── docs/pitch/             # supports oraux des flash-audits
 ├── infra/postgres/init.sql # schéma relationnel
-├── tests/                  # 23 tests unitaires (sans réseau, sans GPU)
+├── tests/                  # 27 tests unitaires (sans réseau, sans GPU)
 ├── docker-compose.yml  .env.example  Makefile  pyproject.toml
 └── .github/workflows/ci.yml
 ```
 
 ## 5. Documentation projet
+
+**Correspondance exigences → fichiers, séance par séance : [`LIVRABLES.md`](LIVRABLES.md).**
+
 
 | Séance | Livrable | Fichier |
 |---|---|---|

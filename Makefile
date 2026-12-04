@@ -1,5 +1,5 @@
 # TenderScope — raccourcis (Linux/macOS/WSL). Sous Windows, voir docs/GUIDE_DEMO.md.
-.PHONY: install up down ps fetch ingest search bench-collections bench test lint
+.PHONY: install up down ps fetch ingest search bench-collections bench prepare-s3 test lint
 
 install:            ## Environnement virtuel + dépendances
 	python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements-dev.txt
@@ -13,8 +13,8 @@ down:
 ps:
 	docker compose ps
 
-fetch:              ## Collecte 7 jours d'avis BOAMP (max 5000)
-	python scripts/fetch_boamp.py --days 7 --max 5000
+fetch:              ## Collecte le corpus de référence figé (27/11 -> 03/12/2026)
+	python scripts/fetch_boamp.py --reference --max 5000
 
 ingest:             ## Indexe le corpus (stratégie par défaut 512/64)
 	python scripts/ingest.py
@@ -28,6 +28,9 @@ bench-collections:  ## Construit les 2 collections du benchmark
 
 bench:              ## Benchmark Recall@5 / MRR des 2 stratégies
 	python scripts/benchmark_chunking.py --collections tenderscope_c256 tenderscope_c512
+
+prepare-s3:         ## Télécharge et teste le reranker + vérifie Ragas
+	pip install -r requirements-s3.txt && python scripts/prepare_s3.py
 
 test:
 	pytest -q
