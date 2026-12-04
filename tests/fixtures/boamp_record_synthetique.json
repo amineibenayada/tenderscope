@@ -1,0 +1,17 @@
+{
+  "_commentaire": "Fixture de test SYNTHETIQUE (structure calquee sur l'API BOAMP), pas un avis reel.",
+  "idweb": "26-999001",
+  "objet": "Maintenance du parc informatique et assistance aux utilisateurs&amp;nbsp;– lot unique",
+  "nomacheteur": "Commune de Testville",
+  "code_departement": ["7"],
+  "type_marche": ["SERVICES"],
+  "descripteur_libelle": ["Informatique (prestations)", "Maintenance"],
+  "nature_libelle": "Avis de marché",
+  "procedure_libelle": "Procédure adaptée",
+  "famille_libelle": "Marchés entre 90 k€ et seuils européens",
+  "dateparution": "2026-12-01",
+  "datelimitereponse": "2026-12-20T12:00:00+00:00",
+  "url_avis": "https://www.boamp.fr/pages/avis/?q=idweb:26-999001",
+  "criteres": "{\"critere\": [{\"libelle\": \"Prix\", \"poids\": \"60\"}, {\"libelle\": \"Valeur technique\", \"poids\": \"40\"}]}",
+  "donnees": "{\"FNSimple\": {\"initial\": {\"communication\": {\"nomContact\": \"Jean Dupont\", \"mel\": \"jean.dupont@testville.fr\", \"tel\": \"01 23 45 67 89\"}, \"description\": {\"objetComplet\": \"Prestations de maintenance preventive et curative de 350 postes de travail, support niveau 1 et 2.\", \"CPV\": {\"principal\": \"72253000\"}}, \"conditions\": {\"justifications\": \"Attestation d'assurance en cours de validite. Contact : support@testville.fr ou 06 11 22 33 44.\"}}}}"
+}
