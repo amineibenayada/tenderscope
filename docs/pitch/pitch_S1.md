@@ -9,7 +9,7 @@
 
 > « Bonjour. Notre projet s'appelle **TenderScope**, un copilote RAG pour la veille des marchés publics.
 >
-> Notre utilisatrice, c'est **Sarah**, responsable commerciale d'une PME numérique de 40 personnes. Son chiffre d'affaires dépend des marchés publics. Le problème : le BOAMP publie **plusieurs centaines d'avis par jour**, et le jeu de données ouvert en compte **environ 1,7 million**. Sarah les lit un par un, puis cherche à la main la date limite, les critères et les justificatifs. Résultat : des marchés ratés et du temps commercial perdu.
+> Notre utilisatrice, c'est **Sarah**, responsable commerciale d'une PME numérique de 40 personnes. Son chiffre d'affaires dépend des marchés publics. Le problème : le BOAMP publie **plusieurs centaines d'avis par jour**, et le jeu de données ouvert en compte **1,73 million d'annonces**. Sarah les lit un par un, puis cherche à la main la date limite, les critères et les justificatifs. Résultat : des marchés ratés et du temps commercial perdu.
 >
 > Pourquoi pas une simple recherche par mots-clés ? Parce que « infogérance », « maintenance du parc informatique » et « support des postes de travail » désignent le **même besoin** avec des mots différents. Il faut du **sémantique**. Mais le sémantique seul rate les **codes CPV**, les **numéros d'avis** et les **départements**. Il faut aussi du **lexical**. C'est exactement le cas d'usage d'un **RAG hybride**. »
 
