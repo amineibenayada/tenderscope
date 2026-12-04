@@ -1,0 +1,44 @@
+# --- Secrets (JAMAIS dans Git : -3 points par secret commité) ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# --- Données ---
+# Le brut BOAMP contient des contacts nominatifs (PII) : seul l'échantillon nettoyé est versionné.
+data/raw/boamp/
+data/processed/*
+!data/processed/.gitkeep
+reports/*.json
+!reports/.gitkeep
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# --- Modèles & caches ---
+.cache/
+models/
+*.bin
+*.safetensors
+
+# --- IDE / OS ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# --- Frontend (S5) ---
+node_modules/
+.next/
+dist/
