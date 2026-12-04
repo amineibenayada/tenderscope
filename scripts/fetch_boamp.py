@@ -15,6 +15,7 @@ Sorties :
 Exemples :
     python scripts/fetch_boamp.py --days 7
     python scripts/fetch_boamp.py --from 2026-11-01 --to 2026-11-30 --max 5000
+    python scripts/fetch_boamp.py --reference      # corpus figé du benchmark
     python scripts/fetch_boamp.py --stats
 """
 
@@ -37,6 +38,9 @@ from app.ingestion.pii import scrub_record  # noqa: E402
 API = "https://boamp-datadila.opendatasoft.com/api/explore/v2.1/catalog/datasets/boamp/records"
 HEADERS = {"User-Agent": "TenderScope/0.2 (projet academique M2)", "Accept": "application/json"}
 PAGE_SIZE = 100
+# Corpus de référence figé (reproductibilité du benchmark data/benchmark/questions_s2.json)
+REFERENCE_FROM = date(2026, 11, 27)
+REFERENCE_TO = date(2026, 12, 3)
 OFFSET_CAP = 10_000
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -104,12 +108,16 @@ def main() -> None:
     parser.add_argument("--sample", type=int, default=200,
                         help="Taille de l'échantillon nettoyé versionné dans Git")
     parser.add_argument("--stats", action="store_true", help="Affiche la volumétrie et quitte")
+    parser.add_argument("--reference", action="store_true",
+                        help="Corpus de référence figé du benchmark : 2026-11-27 -> 2026-12-03")
     args = parser.parse_args()
 
     with requests.Session() as session:
         if args.stats:
             print_stats(session)
             return
+        if args.reference:
+            args.date_from, args.date_to = REFERENCE_FROM, REFERENCE_TO
         date_to = args.date_to or date.today()
         date_from = args.date_from or date_to - timedelta(days=args.days - 1)
         logger.info("Collecte des avis du %s au %s (max %d, nature='%s')",
