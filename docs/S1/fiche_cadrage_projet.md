@@ -21,7 +21,7 @@
 **Utilisateur visé :** Sarah, responsable commerciale (*bid manager*) d'une PME de services numériques d'environ 40 salariés, qui doit trouver de nouveaux clients publics (collectivités, hôpitaux, universités, ministères).
 
 **Point de douleur majeur (Pain point) :**
-- le BOAMP publie **chaque jour plusieurs centaines d'avis de marchés publics** ; le jeu de données ouvert en compte au total **environ 1,68 million** (valeur exacte mesurée par `python scripts/fetch_boamp.py --stats`) ;
+- le BOAMP publie **chaque jour plusieurs centaines d'avis de marchés publics** ; le jeu de données ouvert en compte **1 733 448 annonces**, dont **1 178 535 avis de marché** (mesuré via l'API le 04/12/2026, reproductible avec `python scripts/fetch_boamp.py --stats`). Sur nos jours de référence, entre 55 et 283 avis de marché sont publiés par jour ;
 - Sarah lit les avis un par un pour savoir s'ils correspondent à son métier, à sa zone géographique et à ses délais. Pour chaque avis retenu, elle cherche à la main les **critères d'attribution**, la **date limite**, la **procédure** et les **justificatifs exigés** ;
 - conséquence : des **opportunités manquées** (avis trouvés trop tard ou jamais) et du **temps commercial perdu** sur des marchés qui ne correspondent pas.
 
@@ -53,7 +53,7 @@ Fournir une interface de recherche augmentée en **streaming** qui, à partir d'
 | Volumétrie | Valeur |
 |---|---|
 | **Initiale (PoC S1-S3)** | ~3 000 à 5 000 avis de marché (7 à 14 jours de publication) → **~10 000 à 20 000 chunks** (estimation ≈ 3 chunks/avis ; valeur réelle dans `reports/ingestion_*.json`) |
-| **Cible en production** | Historique complet ≈ **1,68 M d'annonces** → ordre de grandeur **5 M de chunks** |
+| **Cible en production** | Historique complet : **1,18 M d'avis de marché** (1,73 M d'annonces) → ordre de grandeur **5 M de chunks** |
 | **Échantillon versionné (Git)** | 200 avis, **nettoyés des données personnelles**, dans `data/raw/sample/` |
 
 **Fréquence de mise à jour des données :**
