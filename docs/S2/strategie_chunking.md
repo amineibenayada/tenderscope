@@ -25,7 +25,20 @@ flowchart LR
 | Payload | `app/ingestion/payload.py` | UUID v5 déterministe, en-tête contextuel, 30 champs de traçabilité et de filtrage |
 | Indexation | `app/ingestion/qdrant_store.py`, `scripts/ingest.py` | Client **AsyncQdrantClient**, encodage dans un thread pendant que les upserts précédents s'exécutent, retry, suppression des chunks orphelins d'un avis modifié |
 
-## 2. Stratégie de chunking et justification
+## 2. Ce que l'analyse des vraies données a changé
+
+Avant de figer le pipeline, nous avons analysé **355 avis de marché réels** (publiés du 27/11 au 03/12/2026) via l'API :
+
+| Constat sur les données réelles | Décision d'ingénierie |
+|---|---|
+| 3 familles de formulaires : **JOUE/eForms 84 %**, FNS 14 %, MAPA 3 % | Parcours générique du JSON + table de rubriques en français pour les 3 schémas |
+| Le JSON eForms contient beaucoup de **bruit** : URL, adresses postales, UUID, identifiants d'entreprise | Filtre des clés techniques (`URI`, `StreetName`, `CompanyID`…), textes de moins de 4 mots écartés |
+| Les textes utiles sont dans `ProcurementProject/Description`, `SubordinateAwardingCriterion`, `ContractExecutionRequirement`… | Rubriques lisibles : « Objet et description », « Critères d'attribution », « Conditions d'exécution »… |
+| CPV présents dans 100 % des eForms, 98 % des FNS, **0 % des MAPA** | Pour les MAPA, la recherche s'appuie sur l'objet et les descripteurs (d'où l'intérêt du sémantique) |
+| **Bug détecté** : le filtre PII par sous-chaîne supprimait `datelimitereponse` (contient « tel ») | Filtre PII par **mots** de la clé + test de non-régression |
+| `datelimitereponse` est en UTC ; `gestion.DATE_LIMITE_REPONSE` garde l'**heure locale officielle** | La date limite est lue en priorité dans `gestion` (test dédié) |
+
+## 2 bis. Stratégie de chunking et justification
 
 **Structure d'un avis après parsing :**
 1. **Fiche synthèse** (construite à partir des champs structurés) : objet, acheteur, département, type, descripteurs, procédure, dates, CPV, critères. Section courte et dense, c'est elle qui répond à « quoi / où / quand ».
