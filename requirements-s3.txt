@@ -1,0 +1,3 @@
+# Préparation Séance 3 (évaluation MLOps) — installé à part car volumineux
+ragas>=0.1
+datasets>=2.19

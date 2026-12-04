@@ -1,0 +1,8 @@
+# TenderScope — dépendances d'exécution (Python 3.11+)
+qdrant-client>=1.9,<1.10          # aligné sur le serveur qdrant/qdrant:v1.9.0
+sentence-transformers>=2.7,<4
+requests>=2.31
+asyncpg>=0.29
+python-dotenv>=1.0
+numpy>=1.26,<2.1
+rank-bm25>=0.2.2                  # préparation Séance 3 (recherche sparse)
