@@ -1,0 +1,122 @@
+[
+  {
+    "id": "Q01",
+    "question": "Un département lorrain cherche un traiteur pour préparer et livrer des repas froids à ses collèges",
+    "expected_doc_ids": [
+      "26-116304"
+    ],
+    "category": "SERVICES",
+    "departement": [
+      "54"
+    ],
+    "url": "https://www.boamp.fr/pages/avis/?q=idweb:26-116304"
+  },
+  {
+    "id": "Q02",
+    "question": "Badges de péage autoroutier pour les véhicules d'une collectivité de l'Ain",
+    "expected_doc_ids": [
+      "26-116306"
+    ],
+    "category": "FOURNITURES",
+    "departement": [
+      "01"
+    ],
+    "url": "https://www.boamp.fr/pages/avis/?q=idweb:26-116306"
+  },
+  {
+    "id": "Q03",
+    "question": "Expertise géotechnique sur les éboulements rocheux et les talus instables en Ardèche",
+    "expected_doc_ids": [
+      "26-116309"
+    ],
+    "category": "SERVICES",
+    "departement": [
+      "07"
+    ],
+    "url": "https://www.boamp.fr/pages/avis/?q=idweb:26-116309"
+  },
+  {
+    "id": "Q04",
+    "question": "Travaux de remise en état d'un pont à Saint-Just",
+    "expected_doc_ids": [
+      "26-116311"
+    ],
+    "category": "TRAVAUX",
+    "departement": [
+      "07"
+    ],
+    "url": "https://www.boamp.fr/pages/avis/?q=idweb:26-116311"
+  },
+  {
+    "id": "Q05",
+    "question": "Garage pour entretenir les camions, tracteurs et engins de chantier d'une collectivité du Gard",
+    "expected_doc_ids": [
+      "26-116316"
+    ],
+    "category": "SERVICES",
+    "departement": [
+      "30"
+    ],
+    "url": "https://www.boamp.fr/pages/avis/?q=idweb:26-116316"
+  },
+  {
+    "id": "Q06",
+    "question": "Mise en place d'un système de pilotage à distance des équipements techniques des bâtiments municipaux",
+    "expected_doc_ids": [
+      "26-116335"
+    ],
+    "category": "SERVICES",
+    "departement": [
+      "06"
+    ],
+    "url": "https://www.boamp.fr/pages/avis/?q=idweb:26-116335"
+  },
+  {
+    "id": "Q07",
+    "question": "Achat de luminaires pour l'éclairage des rues en Haute-Savoie",
+    "expected_doc_ids": [
+      "26-116360"
+    ],
+    "category": "FOURNITURES",
+    "departement": [
+      "74"
+    ],
+    "url": "https://www.boamp.fr/pages/avis/?q=idweb:26-116360"
+  },
+  {
+    "id": "Q08",
+    "question": "Cantine et repas pour les écoles d'une commune de Mayotte",
+    "expected_doc_ids": [
+      "26-116385"
+    ],
+    "category": "SERVICES",
+    "departement": [
+      "976"
+    ],
+    "url": "https://www.boamp.fr/pages/avis/?q=idweb:26-116385"
+  },
+  {
+    "id": "Q09",
+    "question": "Ménage et entretien des bureaux et bâtiments publics dans les Landes",
+    "expected_doc_ids": [
+      "26-116468"
+    ],
+    "category": "SERVICES",
+    "departement": [
+      "40"
+    ],
+    "url": "https://www.boamp.fr/pages/avis/?q=idweb:26-116468"
+  },
+  {
+    "id": "Q10",
+    "question": "Convoyage sécurisé d'argent liquide et de valeurs en Île-de-France",
+    "expected_doc_ids": [
+      "26-116503"
+    ],
+    "category": "SERVICES",
+    "departement": [
+      "75"
+    ],
+    "url": "https://www.boamp.fr/pages/avis/?q=idweb:26-116503"
+  }
+]
