@@ -1,0 +1,21 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Dépendances légères (les tests unitaires n'exigent ni torch ni Qdrant)
+        run: pip install pytest pytest-asyncio ruff python-dotenv
+      - name: Lint Ruff
+        run: ruff check .
+      - name: Tests unitaires
+        run: pytest -q
