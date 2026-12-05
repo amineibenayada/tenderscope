@@ -1,0 +1,32 @@
+{
+  "source": "tenderscope_avis",
+  "points": 1280,
+  "batch_size": 64,
+  "hnsw": {
+    "m": 16,
+    "ef_construct": 100
+  },
+  "results": {
+    "rest_wait_true": {
+      "batches": 20,
+      "p50_ms": 60.0,
+      "p95_ms": 132.3,
+      "mean_ms": 66.3,
+      "sla_lt_50ms_p50": false
+    },
+    "rest_wait_false": {
+      "batches": 20,
+      "p50_ms": 17.8,
+      "p95_ms": 38.6,
+      "mean_ms": 22.0,
+      "sla_lt_50ms_p50": true
+    },
+    "grpc_wait_true": {
+      "batches": 20,
+      "p50_ms": 22.9,
+      "p95_ms": 25.4,
+      "mean_ms": 22.9,
+      "sla_lt_50ms_p50": true
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "collection": "tenderscope_c512",
+  "chunk_strategy": "recursive_512_64",
+  "embedding_model": "intfloat/multilingual-e5-small",
+  "vector_dim": 384,
+  "batch_size": 64,
+  "read": {
+    "files": 1,
+    "lines_invalid": 0,
+    "records_rejected": 0,
+    "duplicates": 0
+  },
+  "notices_read": 1432,
+  "notices_indexed": 1432,
+  "notices_skipped_unchanged": 0,
+  "chunks_indexed": 3941,
+  "chunks_per_notice": 2.75,
+  "tokens_per_chunk_mean": 226.2,
+  "tokens_per_chunk_max": 460,
+  "points_in_collection": 3941,
+  "chunking_s": 21.98,
+  "embedding_s": 679.61,
+  "upsert_batches": 62,
+  "upsert_ms_p50": 75.7,
+  "upsert_ms_p95": 107.2,
+  "sla_upsert_lt_50ms_per_batch": false,
+  "throughput_chunks_per_s": 5.3,
+  "duration_s": 746.13
+}

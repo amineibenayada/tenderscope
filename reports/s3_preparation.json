@@ -1,0 +1,12 @@
+{
+  "reranker_model": "BAAI/bge-reranker-base",
+  "load_s": 373.44,
+  "score_pertinent": 0.0007,
+  "score_non_pertinent": 0.0,
+  "classement_correct": true,
+  "latence_rerank_top20_ms": 1142.2,
+  "budget_s3_lt_150ms": false,
+  "ragas": "0.4.4",
+  "datasets": "5.0.1",
+  "rank_bm25": "installé"
+}
