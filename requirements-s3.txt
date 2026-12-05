@@ -1,3 +1,4 @@
 # Préparation Séance 3 (évaluation MLOps) — installé à part car volumineux
 ragas>=0.1
 datasets>=2.19
+huggingface-hub>=0.34,<1.0        # garde transformers 4.x fonctionnel
