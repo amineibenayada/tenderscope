@@ -31,8 +31,13 @@ def _default_prefix(model_name: str, kind: str) -> str:
 
 @dataclass(frozen=True)
 class Settings:
-    qdrant_host: str = field(default_factory=lambda: _env("QDRANT_HOST", "localhost"))
+    qdrant_host: str = field(default_factory=lambda: _env("QDRANT_HOST", "127.0.0.1"))
     qdrant_port: int = field(default_factory=lambda: int(_env("QDRANT_REST_PORT", "6333")))
+    qdrant_grpc_port: int = field(default_factory=lambda: int(_env("QDRANT_GRPC_PORT", "6334")))
+    # gRPC (protobuf) pour l'ingestion : ~3x plus rapide que REST/JSON (voir reports/bench_upsert.json)
+    qdrant_prefer_grpc: bool = field(
+        default_factory=lambda: _env("QDRANT_PREFER_GRPC", "true").lower() in ("1", "true", "yes")
+    )
     collection: str = field(
         default_factory=lambda: _env("QDRANT_COLLECTION_NAME", "tenderscope_avis")
     )
@@ -42,7 +47,7 @@ class Settings:
     embedding_device: str = field(default_factory=lambda: _env("EMBEDDING_DEVICE", "cpu"))
     database_url: str = field(
         default_factory=lambda: _env(
-            "DATABASE_URL", "postgresql://appuser:change_me_local_dev@localhost:5432/tenderscope"
+            "DATABASE_URL", "postgresql://appuser:change_me_local_dev@127.0.0.1:5432/tenderscope"
         )
     )
     hnsw_m: int = field(default_factory=lambda: int(_env("QDRANT_HNSW_M", "16")))

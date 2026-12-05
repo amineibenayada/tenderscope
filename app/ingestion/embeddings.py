@@ -38,7 +38,7 @@ class Embedder:
         tokenizer = getattr(self.model, "tokenizer", None)
         if tokenizer is None:
             return max(1, len(text) // 4)
-        return len(tokenizer(text, add_special_tokens=False)["input_ids"])
+        return len(tokenizer(text, add_special_tokens=False, verbose=False)["input_ids"])
 
     def encode_passages(self, texts: list[str]) -> list[list[float]]:
         vectors = self.model.encode(
