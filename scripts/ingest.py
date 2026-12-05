@@ -166,7 +166,10 @@ async def run(args: argparse.Namespace) -> dict:
     chunk_seconds = time.perf_counter() - t_chunk
     logger.info("%d chunks produits en %.1fs (stratégie %s)", len(chunks), chunk_seconds, strategy)
 
-    client = AsyncQdrantClient(host=settings.qdrant_host, port=settings.qdrant_port, timeout=60)
+    client = AsyncQdrantClient(host=settings.qdrant_host, port=settings.qdrant_port,
+                               grpc_port=settings.qdrant_grpc_port,
+                               prefer_grpc=settings.qdrant_prefer_grpc, timeout=60)
+    logger.info("Transport Qdrant : %s", "gRPC" if settings.qdrant_prefer_grpc else "REST")
     try:
         await ensure_collection(client, collection, embedder.dim, settings.hnsw_m,
                                 settings.hnsw_ef_construct, recreate=args.recreate)
@@ -187,6 +190,7 @@ async def run(args: argparse.Namespace) -> dict:
     report = {
         "collection": collection,
         "chunk_strategy": strategy,
+        "qdrant_transport": "grpc" if settings.qdrant_prefer_grpc else "rest",
         "embedding_model": settings.embedding_model,
         "vector_dim": embedder.dim,
         "batch_size": args.batch_size,
@@ -251,8 +255,9 @@ def main() -> None:
     parser.add_argument("--input", default=None,
                         help="Fichier JSONL ou dossier (défaut : data/raw/boamp, sinon l'échantillon)")
     parser.add_argument("--collection", default=None, help="Défaut : QDRANT_COLLECTION_NAME")
-    parser.add_argument("--chunk-size", type=int, default=512, help="Taille max en tokens")
-    parser.add_argument("--chunk-overlap", type=int, default=64)
+    parser.add_argument("--chunk-size", type=int, default=256,
+                        help="Taille max en tokens (256 retenu par le benchmark S2)")
+    parser.add_argument("--chunk-overlap", type=int, default=32)
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--concurrency", type=int, default=2, help="Upserts simultanés")
     parser.add_argument("--limit", type=int, default=None, help="Nombre max d'avis (tests)")
