@@ -44,7 +44,7 @@
 
 **Limites.**
 - 10 questions forment un petit échantillon : un point de Recall vaut 10 %, et l'écart observé (1 question) n'est pas statistiquement significatif.
-- Le Golden Dataset de S3 (50 questions et plus) servira à confirmer ou réviser ce choix.
+- Le Golden Dataset de S3, avec des triplets question / contexte / réponse, servira à confirmer ou réviser ce choix.
 - Modèle de développement : e5-small (384 dimensions). Le modèle cible bge-m3 sera comparé sur le même protocole.
 
 **Reproduire :**
