@@ -44,7 +44,7 @@ Avant de figer le pipeline, nous avons analysé **355 avis de marché réels** (
 1. **Fiche synthèse** (construite à partir des champs structurés) : objet, acheteur, département, type, descripteurs, procédure, dates, CPV, critères. Section courte et dense, c'est elle qui répond à « quoi / où / quand ».
 2. **Détails de l'avis** : rubriques extraites de `donnees` (description, conditions, lots…), chacune titrée `### Rubrique`.
 
-**Choix : Recursive Character structure-aware, 512 tokens, overlap 64 (comparé à 256/32).**
+**Choix : Recursive Character structure-aware. L'hypothèse initiale de 512/64 a été comparée à 256/32 ; le benchmark sur données réelles a retenu 256/32** (Recall@5 de 70 % contre 60 %, voir [`benchmark_chunking.md`](benchmark_chunking.md)). C'est désormais la valeur par défaut de `scripts/ingest.py`.
 - Les avis sont **courts et déjà structurés**. Un chunking sémantique (ruptures de similarité) n'apporte rien sur un texte déjà découpé en rubriques et coûterait un encodage supplémentaire.
 - Le découpage suit d'abord les **titres de rubriques**, puis les paragraphes : une rubrique « Conditions de participation » n'est jamais mélangée à la moitié de « Description ».
 - **Tableaux** (lots, montants) : bloc atomique. Un tableau trop long est découpé par lignes **avec répétition de l'en-tête**, donc aucune cellule n'est orpheline (US-01 « pas de perte d'information sur les tableaux », test `test_table_never_cut_mid_row_and_header_repeated`).
@@ -74,7 +74,7 @@ Avant de figer le pipeline, nous avons analysé **355 avis de marché réels** (
   "date_limite_ts": 1797768000.0,
   "char_count": 812, "token_count": 214,
   "content_hash": "a1b2…", "chunk_hash": "c3d4…",
-  "chunk_strategy": "recursive_512_64",
+  "chunk_strategy": "recursive_256_32",
   "embedding_model": "intfloat/multilingual-e5-small",
   "ingested_at": "2026-12-04T18:00:00+00:00"
 }
