@@ -56,11 +56,40 @@
 
 ---
 
+## Séance 3 — RAG hybride, reranking et évaluation MLOps
+
+### Sprint H2 (consigne étudiant)
+| Étape demandée | Fichier | Statut |
+|---|---|---|
+| 1. Câblage du reranker Cross-Encoder `BAAI/bge-reranker-base` | `app/services/rag_engine.py` (`HybridRAGEngine.rerank`) | ✅ |
+| 2. Retrieval hybride : Qdrant Top-20 ∥ BM25 Top-20, RRF k = 60, Cross-Encoder → Top-5 | `app/services/rag_engine.py` · `tests/test_rag_engine.py` | ✅ |
+| 3. Évaluation Ragas (Faithfulness, Answer Relevance, Context Recall) | `scripts/evaluate_ragas.py` → `docs/S3/resultats_ragas.md` : 1,00 · 0,94 · 0,95 | ✅ |
+| 4. Cas test : la recherche dense échoue, l'hybride + reranker corrige | « 27SRP03 » : `python scripts/demo_s3.py -q "…" --generate` | ✅ |
+
+### Flash-Audit H3 (4 min)
+| Minute | Contenu | Où |
+|---|---|---|
+| 1 | Logique de fusion dense + sparse (RRF) | slides 3-4 · `rag_engine.py` |
+| 2 | Comparaison live avant / après reranker | `scripts/demo_s3.py` (slide 5) |
+| 3 | Scores Ragas + décomposition de la latence | `docs/S3/fiche_evaluation_ia.md` §3-4 |
+| 4 | Hallucinations et budget de tokens | fiche §4-5 · slide 11 |
+
+### Livrables asynchrones (avant S4)
+| Livrable demandé | Fichier | Statut |
+|---|---|---|
+| 1. Module autonome encapsulant le pipeline complet | `app/services/rag_engine.py` | ✅ |
+| 2. Au moins 15 triplets de référence validés | `data/benchmark_golden.json` (15 triplets) | ✅ rédigés · à valider sur boamp.fr |
+| 3. Fiche d'évaluation complétée | `docs/S3/fiche_evaluation_ia.md` | ✅ |
+
+Mesures complémentaires : `docs/S3/benchmark_retrieval_s3.md` (dense contre hybride contre hybride + reranker) et `docs/S3/choix_reranker.md` (5 configurations de reranker).
+
+---
+
 ## Séances suivantes
 | Séance | Thème | Statut |
 |---|---|---|
-| S3 | Retrieval hybride (BM25 + RRF), reranker, Ragas, Golden Dataset 15 triplets | ⏳ |
+| S3 | Retrieval hybride (BM25 + RRF), reranker, Ragas, Golden Dataset 15 triplets | ✅ (voir ci-dessus) |
 | S4 | FastAPI async, Pydantic v2, streaming SSE | ⏳ |
 | S5 | Interface Next.js, Source Drawer | ⏳ |
-| S6 | Tests Pytest mockés, CI/CD, couverture ≥ 80 % | ⏳ (27 tests déjà en place) |
+| S6 | Tests Pytest mockés, CI/CD, couverture ≥ 80 % | ⏳ (33 tests déjà en place) |
 | S7 | Docker multi-stage, Kubernetes, soutenance | ⏳ |

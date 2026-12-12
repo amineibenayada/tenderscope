@@ -1,6 +1,7 @@
 # ==============================================================================
 # TenderScope — Docker Compose de développement (Séance 2)
 # Services : Qdrant v1.9 (base vectorielle HNSW) + PostgreSQL 16 (métadonnées & journal)
+#            + Ollama en option (LLM local, profil « ollama ») — Séance 3
 # Basé sur le gabarit officiel du module, durci :
 #   - ports publiés sur 127.0.0.1 uniquement (pas d'exposition au réseau local) ;
 #   - secrets lus depuis .env (jamais commité) ;
@@ -53,10 +54,33 @@ services:
       retries: 5
       start_period: 10s
 
+  ollama:
+    image: ollama/ollama:latest
+    container_name: tenderscope_ollama
+    profiles: ["ollama"]                             # optionnel : docker compose --profile ollama up -d
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${OLLAMA_PORT:-11434}:11434"     # API compatible OpenAI : /v1/chat/completions
+    volumes:
+      - ollama_data:/root/.ollama                    # modèles téléchargés (persistants)
+    environment:
+      - OLLAMA_KEEP_ALIVE=30m                        # garde le modèle en mémoire entre deux requêtes
+      - OLLAMA_NUM_PARALLEL=1
+    networks:
+      - backend-net
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 15s
+
 volumes:
   qdrant_data:
     driver: local
   postgres_data:
+    driver: local
+  ollama_data:
     driver: local
 
 networks:

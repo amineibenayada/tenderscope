@@ -3,6 +3,7 @@ qdrant-client>=1.9,<1.10          # aligné sur le serveur qdrant/qdrant:v1.9.0
 sentence-transformers>=2.7,<4
 huggingface-hub>=0.34,<1.0       # transformers 4.x refuse huggingface-hub 1.x+
 requests>=2.31
+scipy>=1.11                       # BM25 vectorisé (matrice creuse) — Séance 3
 asyncpg>=0.29
 python-dotenv>=1.0
 numpy>=1.26,<2.1
