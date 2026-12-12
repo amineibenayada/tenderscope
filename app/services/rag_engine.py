@@ -4,9 +4,9 @@ Pipeline complet, instrumenté étape par étape :
 
     question ─┬─► 1. encodage E5 (bi-encoder) ─► 2. recherche dense Qdrant (HNSW, Top-20) ─┐
               └─► 3. recherche lexicale BM25 (Top-20) ─────────────────────────────────────┤
-                                                                                         4. fusion RRF (k = 60)
-                                                                                         5. reranking Cross-Encoder (10 meilleurs → Top-5)
-                                                                                         6. génération LLM Gemini (streaming, TTFT)
+                                                       4. fusion RRF (k = 60)
+                                                       5. reranking Cross-Encoder (10 → Top-5)
+                                                       6. génération LLM Gemini (streaming, TTFT)
 
 Pourquoi hybride ?
 - le dense trouve par le SENS (« ménage » ≈ « nettoyage ») mais rate les entités rares
@@ -50,7 +50,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CACHE_DIR = ROOT / ".cache" / "bm25"
 
 RRF_K = 60
-CANDIDATES = int(os.getenv("RETRIEVAL_CANDIDATES", "20"))     # Top-20 par voie (dense, BM25)
+CANDIDATES = int(os.getenv("RETRIEVAL_CANDIDATES", "20"))  # Top-20 par voie (dense, BM25)
 # Choix mesuré (docs/S3/choix_reranker.md) : reclasser les 10 meilleurs candidats RRF, textes
 # tronqués à 128 tokens → 4 fois plus rapide sur CPU, même Recall@5 et même Hit@1 que 20 × 256.
 RERANK_CANDIDATES = int(os.getenv("RERANK_CANDIDATES", "10"))
@@ -59,8 +59,11 @@ RERANK_MAX_LENGTH = int(os.getenv("RERANK_MAX_LENGTH", "128"))
 # Fournisseurs LLM, via l'API compatible OpenAI : gemini (gratuit, sans carte bancaire, par défaut)
 # ou ollama (local, optionnel). Choix par LLM_PROVIDER dans .env.
 LLM_PROVIDERS = {
-    "gemini": {"base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
-               "model": "gemini-3.5-flash-lite", "key_env": "GEMINI_API_KEY"},
+    "gemini": {
+        "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+        "model": "gemini-3.5-flash-lite",
+        "key_env": "GEMINI_API_KEY",
+    },
     "ollama": {"base_url": "http://127.0.0.1:11434/v1", "model": "qwen2.5:3b", "key_env": None},
 }
 
@@ -73,8 +76,13 @@ def llm_config(provider: str | None = None) -> dict[str, str | None]:
     cfg = LLM_PROVIDERS[name]
     key = os.getenv(cfg["key_env"], "").strip() if cfg["key_env"] else "ollama"
     base = os.getenv("OLLAMA_BASE_URL", cfg["base_url"]) if name == "ollama" else cfg["base_url"]
-    return {"provider": name, "base_url": base, "model": os.getenv("LLM_MODEL_NAME", cfg["model"]),
-            "api_key": key}
+    return {
+        "provider": name,
+        "base_url": base,
+        "model": os.getenv("LLM_MODEL_NAME", cfg["model"]),
+        "api_key": key,
+    }
+
 
 # Seuils de la fiche d'évaluation S3 (ms)
 SLA_MS = {"encode": 30, "dense": 40, "sparse": 15, "rrf": 5, "rerank": 150, "ttft": 600, "total": 1000}
@@ -197,8 +205,10 @@ class RAGResult:
 
 def _header(p: dict[str, Any]) -> str:
     dep = ", ".join(p.get("departement") or []) or "?"
-    return (f"[Avis BOAMP {p.get('doc_id')} | {str(p.get('objet', ''))[:160]} | "
-            f"{str(p.get('acheteur', ''))[:80]} | dép. {dep} | {p.get('section', '')}]")
+    return (
+        f"[Avis BOAMP {p.get('doc_id')} | {str(p.get('objet', ''))[:160]} | "
+        f"{str(p.get('acheteur', ''))[:80]} | dép. {dep} | {p.get('section', '')}]"
+    )
 
 
 def _payload_matches(p: dict[str, Any], flt: dict[str, Any] | None) -> bool:
@@ -219,27 +229,36 @@ def _payload_matches(p: dict[str, Any], flt: dict[str, Any] | None) -> bool:
 class HybridRAGEngine:
     """Retrieval hybride dense + BM25, fusion RRF, reranking Cross-Encoder, génération LLM."""
 
-    def __init__(self, settings: Settings | None = None, collection: str | None = None,
-                 reranker_model: str | None = None, llm_model: str | None = None,
-                 load_reranker: bool = True) -> None:
+    def __init__(
+        self,
+        settings: Settings | None = None,
+        collection: str | None = None,
+        reranker_model: str | None = None,
+        llm_model: str | None = None,
+        load_reranker: bool = True,
+    ) -> None:
         from qdrant_client import QdrantClient
 
         self.settings = settings or get_settings()
         self.collection = collection or self.settings.collection
-        self.client = QdrantClient(host=self.settings.qdrant_host, port=self.settings.qdrant_port,
-                                   timeout=30)
-        self.embedder = Embedder(self.settings.embedding_model, self.settings.embedding_device,
-                                 self.settings.query_prefix, self.settings.passage_prefix)
-        self.reranker_name = reranker_model or os.getenv("RERANKER_MODEL_NAME",
-                                                         "BAAI/bge-reranker-base")
+        self.client = QdrantClient(host=self.settings.qdrant_host, port=self.settings.qdrant_port, timeout=30)
+        self.embedder = Embedder(
+            self.settings.embedding_model,
+            self.settings.embedding_device,
+            self.settings.query_prefix,
+            self.settings.passage_prefix,
+        )
+        self.reranker_name = reranker_model or os.getenv("RERANKER_MODEL_NAME", "BAAI/bge-reranker-base")
         self.reranker = None
         if load_reranker:
             from sentence_transformers import CrossEncoder
 
-            logger.info("Chargement du Cross-Encoder %s (max_length=%d)...", self.reranker_name,
-                        RERANK_MAX_LENGTH)
-            self.reranker = CrossEncoder(self.reranker_name, max_length=RERANK_MAX_LENGTH,
-                                         device=self.settings.embedding_device)
+            logger.info(
+                "Chargement du Cross-Encoder %s (max_length=%d)...", self.reranker_name, RERANK_MAX_LENGTH
+            )
+            self.reranker = CrossEncoder(
+                self.reranker_name, max_length=RERANK_MAX_LENGTH, device=self.settings.embedding_device
+            )
         self.llm = llm_config()
         self.llm_model = llm_model or self.llm["model"]
         self._docs: list[dict[str, Any]] = []
@@ -263,20 +282,38 @@ class HybridRAGEngine:
         t0 = time.perf_counter()
         docs, offset = [], None
         while True:
-            points, offset = self.client.scroll(self.collection, limit=1000, offset=offset,
-                                                with_payload=True, with_vectors=False)
+            points, offset = self.client.scroll(
+                self.collection, limit=1000, offset=offset, with_payload=True, with_vectors=False
+            )
             for pt in points:
                 p = dict(pt.payload or {})
-                docs.append({"chunk_id": p.get("chunk_id"), "doc_id": p.get("doc_id"),
-                             "text": f"{_header(p)}\n{p.get('content', '')}", "payload": p})
+                docs.append(
+                    {
+                        "chunk_id": p.get("chunk_id"),
+                        "doc_id": p.get("doc_id"),
+                        "text": f"{_header(p)}\n{p.get('content', '')}",
+                        "payload": p,
+                    }
+                )
             if offset is None:
                 break
         self._docs = docs
         self._bm25 = BM25Index([tokenize(d["text"]) for d in docs])
         with cache.open("wb") as f:
             pickle.dump((self._docs, self._bm25), f)
-        logger.info("Index BM25 construit : %d chunks, %d termes en %.1f s.", len(docs),
-                    len(self._bm25.vocab), time.perf_counter() - t0)
+        logger.info(
+            "Index BM25 construit : %d chunks, %d termes en %.1f s.",
+            len(docs),
+            len(self._bm25.vocab),
+            time.perf_counter() - t0,
+        )
+
+    def _synthesis_chunk(self, doc_id: str) -> Hit | None:
+        """Chunk « Fiche synthèse » (n° 000) d'un avis : objet, acheteur, département, date limite."""
+        if not hasattr(self, "_by_chunk"):
+            self._by_chunk = {d["chunk_id"]: d for d in self._docs}
+        d = self._by_chunk.get(f"{doc_id}_c000")
+        return Hit(d["chunk_id"], d["doc_id"], d["text"], d["payload"]) if d else None
 
     def _warmup(self) -> None:
         self.embedder.encode_query("échauffement")
@@ -284,9 +321,13 @@ class HybridRAGEngine:
             self.reranker.predict([("échauffement", "texte")], show_progress_bar=False)
 
     # ----- étapes du pipeline -----------------------------------------------------------------
-    def dense_search(self, query: str, limit: int = CANDIDATES,
-                     filters: dict[str, Any] | None = None,
-                     vector: list[float] | None = None) -> tuple[list[Hit], dict[str, float]]:
+    def dense_search(
+        self,
+        query: str,
+        limit: int = CANDIDATES,
+        filters: dict[str, Any] | None = None,
+        vector: list[float] | None = None,
+    ) -> tuple[list[Hit], dict[str, float]]:
         t0 = time.perf_counter()
         if vector is None:
             vector = self.embedder.encode_query(query)
@@ -295,8 +336,7 @@ class HybridRAGEngine:
         t2 = time.perf_counter()
         return hits, {"encode": (t1 - t0) * 1000, "dense": (t2 - t1) * 1000}
 
-    def _qdrant_search(self, vector: list[float], limit: int,
-                       filters: dict[str, Any] | None) -> list[Hit]:
+    def _qdrant_search(self, vector: list[float], limit: int, filters: dict[str, Any] | None) -> list[Hit]:
         """Appel réseau à Qdrant (HNSW) : seule partie lancée dans un thread secondaire."""
         from qdrant_client.http import models as qm
 
@@ -304,19 +344,33 @@ class HybridRAGEngine:
 
         flt = filters or {}
         res = self.client.search(
-            collection_name=self.collection, query_vector=vector, limit=limit, with_payload=True,
-            query_filter=build_filter(flt.get("departement"), flt.get("category"), None,
-                                      flt.get("deadline_after_ts")),
-            search_params=qm.SearchParams(hnsw_ef=128))
+            collection_name=self.collection,
+            query_vector=vector,
+            limit=limit,
+            with_payload=True,
+            query_filter=build_filter(
+                flt.get("departement"), flt.get("category"), None, flt.get("deadline_after_ts")
+            ),
+            search_params=qm.SearchParams(hnsw_ef=128),
+        )
         hits = []
         for rank, r in enumerate(res, 1):
             p = dict(r.payload or {})
-            hits.append(Hit(p.get("chunk_id"), p.get("doc_id"), f"{_header(p)}\n{p.get('content', '')}",
-                            p, score_dense=float(r.score), rank_dense=rank))
+            hits.append(
+                Hit(
+                    p.get("chunk_id"),
+                    p.get("doc_id"),
+                    f"{_header(p)}\n{p.get('content', '')}",
+                    p,
+                    score_dense=float(r.score),
+                    rank_dense=rank,
+                )
+            )
         return hits
 
-    def sparse_search(self, query: str, limit: int = CANDIDATES,
-                      filters: dict[str, Any] | None = None) -> tuple[list[Hit], dict[str, float]]:
+    def sparse_search(
+        self, query: str, limit: int = CANDIDATES, filters: dict[str, Any] | None = None
+    ) -> tuple[list[Hit], dict[str, float]]:
         t0 = time.perf_counter()
         scores = self._bm25.scores(tokenize(query))
         order = np.argsort(-scores)
@@ -327,13 +381,22 @@ class HybridRAGEngine:
             d = self._docs[idx]
             if not _payload_matches(d["payload"], filters):
                 continue
-            hits.append(Hit(d["chunk_id"], d["doc_id"], d["text"], d["payload"],
-                            score_bm25=float(scores[idx]), rank_bm25=len(hits) + 1))
+            hits.append(
+                Hit(
+                    d["chunk_id"],
+                    d["doc_id"],
+                    d["text"],
+                    d["payload"],
+                    score_bm25=float(scores[idx]),
+                    rank_bm25=len(hits) + 1,
+                )
+            )
         return hits, {"sparse": (time.perf_counter() - t0) * 1000}
 
     @staticmethod
-    def reciprocal_rank_fusion(dense: list[Hit], sparse: list[Hit], k: int = RRF_K,
-                               top_n: int = CANDIDATES) -> tuple[list[Hit], dict[str, float]]:
+    def reciprocal_rank_fusion(
+        dense: list[Hit], sparse: list[Hit], k: int = RRF_K, top_n: int = CANDIDATES
+    ) -> tuple[list[Hit], dict[str, float]]:
         """RRF : score(d) = Σ 1 / (k + rang). Fusionne des RANGS, donc insensible aux échelles
         (cosinus ∈ [-1, 1] contre BM25 non borné)."""
         t0 = time.perf_counter()
@@ -355,16 +418,22 @@ class HybridRAGEngine:
         t0 = time.perf_counter()
         if self.reranker is None or not hits:
             return hits[:top_k], {"rerank": 0.0}
-        scores = self.reranker.predict([(query, h.text) for h in hits], show_progress_bar=False,
-                                       batch_size=len(hits))
+        scores = self.reranker.predict(
+            [(query, h.text) for h in hits], show_progress_bar=False, batch_size=len(hits)
+        )
         for h, s in zip(hits, scores, strict=True):
             h.score_rerank = float(s)
         ranked = sorted(hits, key=lambda h: h.score_rerank, reverse=True)[:top_k]
         return ranked, {"rerank": (time.perf_counter() - t0) * 1000}
 
     # ----- orchestration ----------------------------------------------------------------------
-    def retrieve(self, query: str, top_k: int = TOP_K, filters: dict[str, Any] | None = None,
-                 mode: str = "hybrid_rerank") -> RAGResult:
+    def retrieve(
+        self,
+        query: str,
+        top_k: int = TOP_K,
+        filters: dict[str, Any] | None = None,
+        mode: str = "hybrid_rerank",
+    ) -> RAGResult:
         """mode : 'dense' (S2), 'hybrid' (dense + BM25 + RRF) ou 'hybrid_rerank' (S3, défaut)."""
         t0 = time.perf_counter()
         if mode == "dense":
@@ -391,6 +460,13 @@ class HybridRAGEngine:
             # Si on demande plus de résultats que de candidats reclassés, on complète par l'ordre RRF.
             hits += [h for h in fused[RERANK_CANDIDATES:] if h not in hits][: max(0, top_k - len(hits))]
             timings |= tm_r
+            # Décision MLOps (évaluation Ragas, cas G01) : les 5 meilleurs chunks peuvent tous venir des
+            # « Détails » d'un avis, sans sa Fiche synthèse (acheteur, date limite) ; le LLM refusait alors
+            # de répondre. On ajoute toujours la Fiche synthèse de l'avis classé n° 1 (≈ 150 tokens).
+            if hits:
+                synth = self._synthesis_chunk(hits[0].doc_id)
+                if synth and all(h.chunk_id != synth.chunk_id for h in hits):
+                    hits.append(synth)
         timings["retrieval_total"] = (time.perf_counter() - t0) * 1000
         return RAGResult(query, hits, timings, mode=mode)
 
@@ -399,17 +475,26 @@ class HybridRAGEngine:
         user = f"Contexte (extraits d'avis BOAMP) :\n{context}\n\nQuestion : {question}"
         return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
 
-    def stream_generate(self, question: str, hits: list[Hit],
-                        timings: dict[str, float] | None = None,
-                        usage: dict[str, int] | None = None) -> Iterator[str]:
+    def stream_generate(
+        self,
+        question: str,
+        hits: list[Hit],
+        timings: dict[str, float] | None = None,
+        usage: dict[str, int] | None = None,
+    ) -> Iterator[str]:
         """Génère la réponse en streaming (SSE) ; mesure le Time-To-First-Token."""
         import requests
 
         key = self.llm["api_key"]
         if not key or key.startswith("your_"):
             raise RuntimeError(f"Clé API absente pour {self.llm['provider']} : complétez le fichier .env.")
-        body = {"model": self.llm_model, "messages": self.build_messages(question, hits),
-                "temperature": 0.1, "max_tokens": 400, "stream": True}
+        body = {
+            "model": self.llm_model,
+            "messages": self.build_messages(question, hits),
+            "temperature": 0.1,
+            "max_tokens": 1024,
+            "stream": True,
+        }  # inclut les tokens de réflexion de Gemini
         if self.llm["provider"] in ("ollama", "gemini"):
             body["stream_options"] = {"include_usage": True}
         effort = os.getenv("LLM_REASONING_EFFORT", "minimal" if self.llm["provider"] == "gemini" else "")
@@ -418,8 +503,13 @@ class HybridRAGEngine:
         t0 = time.perf_counter()
         for attempt in range(6):
             try:
-                resp = requests.post(f"{self.llm['base_url']}/chat/completions", json=body, stream=True,
-                                     timeout=300, headers={"Authorization": f"Bearer {key}"})
+                resp = requests.post(
+                    f"{self.llm['base_url']}/chat/completions",
+                    json=body,
+                    stream=True,
+                    timeout=300,
+                    headers={"Authorization": f"Bearer {key}"},
+                )
             except requests.exceptions.ConnectionError:
                 if attempt == 5:
                     raise
@@ -430,7 +520,7 @@ class HybridRAGEngine:
                 continue
             if resp.status_code not in (429, 503):
                 break
-            time.sleep(2 ** attempt)  # quota dépassé ou service saturé : on réessaie en espaçant
+            time.sleep(2**attempt)  # quota dépassé ou service saturé : on réessaie en espaçant
         resp.raise_for_status()
         resp.encoding = "utf-8"  # le flux SSE n'annonce pas son encodage : sans cela, accents illisibles
         first = True
@@ -452,8 +542,13 @@ class HybridRAGEngine:
         if timings is not None:
             timings["generation"] = (time.perf_counter() - t0) * 1000
 
-    def answer(self, question: str, top_k: int = TOP_K, filters: dict[str, Any] | None = None,
-               mode: str = "hybrid_rerank") -> RAGResult:
+    def answer(
+        self,
+        question: str,
+        top_k: int = TOP_K,
+        filters: dict[str, Any] | None = None,
+        mode: str = "hybrid_rerank",
+    ) -> RAGResult:
         result = self.retrieve(question, top_k, filters, mode)
         usage: dict[str, int] = {}
         result.answer = "".join(self.stream_generate(question, result.hits, result.timings, usage)).strip()
