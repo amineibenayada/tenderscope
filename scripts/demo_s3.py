@@ -3,7 +3,7 @@
     python scripts/demo_s3.py -q "Je vends des luminaires pour l'éclairage des rues en Haute-Savoie"
     python scripts/demo_s3.py -q "À quoi correspond la référence 27SRP03 ?" --generate
 
---generate : ajoute la réponse du LLM (Ollama ou Mistral) en streaming, avec ses sources et le TTFT.
+--generate : ajoute la réponse de Gemini en streaming, avec ses sources et le TTFT.
 """
 
 from __future__ import annotations

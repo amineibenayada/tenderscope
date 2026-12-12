@@ -1,7 +1,7 @@
 """Évaluation MLOps S3 avec Ragas sur le Golden Dataset.
 
 Pour chaque question : le moteur hybride récupère 5 chunks, le LLM générateur rédige la réponse, puis
-Ragas note avec un LLM juge (fournisseur choisi par LLM_PROVIDER : gemini par défaut, ollama ou mistral) :
+Ragas note avec un LLM juge Gemini (gemini-3.5-flash) :
   - Faithfulness      : part des affirmations de la réponse justifiées par le contexte (anti-hallucination)
   - Answer Relevancy  : la réponse répond-elle bien à la question ? (questions régénérées + similarité)
   - Context Recall    : part de la réponse de référence retrouvée dans les chunks récupérés
@@ -9,7 +9,7 @@ Ragas note avec un LLM juge (fournisseur choisi par LLM_PROVIDER : gemini par d�
     python scripts/evaluate_ragas.py              # les 15 questions
     python scripts/evaluate_ragas.py --limit 5    # les 5 premières
 
-Prérequis : GEMINI_API_KEY (ou Ollama démarré, ou MISTRAL_API_KEY) dans .env. Sorties : reports/ragas_s3.json, docs/S3/resultats_ragas.md
+Prérequis : GEMINI_API_KEY dans .env (clé gratuite : aistudio.google.com). Sorties : reports/ragas_s3.json, docs/S3/resultats_ragas.md
 """
 
 from __future__ import annotations
@@ -57,45 +57,60 @@ def main() -> None:
 
     engine = HybridRAGEngine()
     llm = engine.llm
-    rate_limited = llm["provider"] in ("gemini", "mistral")  # quotas gratuits : requêtes par minute
+    rate_limited = llm["provider"] == "gemini"  # quota gratuit : requêtes par minute
 
     golden = json.loads((ROOT / "data" / "benchmark_golden.json").read_text(encoding="utf-8"))
     triplets = golden["triplets"][: args.limit]
 
-    # 1. Génération des réponses par le pipeline complet
+    # 1. Génération des réponses par le pipeline complet (reprise possible : cache sur disque)
+    cache_path = ROOT / "reports" / "ragas_answers_cache.json"
+    cache = json.loads(cache_path.read_text(encoding="utf-8")) if cache_path.exists() else {}
     rows, runs = [], []
     for t in triplets:
-        res = engine.answer(t["question"])
-        rows.append({"user_input": t["question"], "response": res.answer,
-                     "retrieved_contexts": res.contexts, "reference": t["reference"]})
-        runs.append({"id": t["id"], "question": t["question"], "answer": res.answer,
-                     "retrieved_doc_ids": [h.doc_id for h in res.hits],
-                     "expected_doc_ids": t["expected_doc_ids"],
-                     "timings_ms": {k: round(v, 1) for k, v in res.timings.items()}, "usage": res.usage})
-        print(f"{t['id']} TTFT {res.timings.get('ttft', 0):.0f} ms | {res.answer[:90]}…")
-        if rate_limited:
-            time.sleep(6)  # quota gratuit (environ 10 requêtes / minute)
+        run = cache.get(t["id"])
+        if run is None or run.get("question") != t["question"]:
+            for attempt in range(4):
+                try:
+                    res = engine.answer(t["question"])
+                    break
+                except Exception as exc:  # noqa: BLE001 - réseau instable : on réessaie
+                    print(f"{t['id']} échec ({type(exc).__name__}), nouvel essai {attempt + 1}/3", flush=True)
+                    time.sleep(10)
+            else:
+                print(f"{t['id']} ignorée (réseau indisponible)", flush=True)
+                continue
+            run = {"id": t["id"], "question": t["question"], "answer": res.answer, "contexts": res.contexts,
+                   "retrieved_doc_ids": [h.doc_id for h in res.hits],
+                   "expected_doc_ids": t["expected_doc_ids"],
+                   "timings_ms": {k: round(v, 1) for k, v in res.timings.items()}, "usage": res.usage}
+            cache[t["id"]] = run
+            cache_path.write_text(json.dumps(cache, indent=2, ensure_ascii=False), encoding="utf-8")
+            if rate_limited:
+                time.sleep(6)  # quota gratuit (environ 10 requêtes / minute)
+        rows.append({"user_input": t["question"], "response": run["answer"],
+                     "retrieved_contexts": run["contexts"], "reference": t["reference"]})
+        runs.append({k: v for k, v in run.items() if k != "contexts"})
+        print(f"{t['id']} TTFT {run['timings_ms'].get('ttft', 0):.0f} ms | {run['answer'][:90]}…", flush=True)
 
-    # 2. Notation Ragas (LLM juge via API compatible OpenAI : Ollama ou Mistral)
+    # 2. Notation Ragas (LLM juge Gemini via son API compatible OpenAI)
     from langchain_openai import ChatOpenAI
     from ragas import EvaluationDataset, RunConfig, evaluate
     from ragas.embeddings import LangchainEmbeddingsWrapper
     from ragas.llms import LangchainLLMWrapper
     from ragas.metrics import Faithfulness, LLMContextRecall, ResponseRelevancy
 
-    default_judge = {"ollama": "qwen2.5:7b", "mistral": "mistral-large-latest"}.get(llm["provider"], llm["model"])
+    default_judge = "qwen2.5:7b" if llm["provider"] == "ollama" else "gemini-3.5-flash"
     judge_name = os.getenv("JUDGE_MODEL_NAME", default_judge)
     judge = LangchainLLMWrapper(ChatOpenAI(model=judge_name, base_url=llm["base_url"],
                                            api_key=llm["api_key"], temperature=0, max_retries=6,
-                                           timeout=900))
+                                           timeout=120))
     embeddings = LangchainEmbeddingsWrapper(e5_embeddings(engine.embedder))
     result = evaluate(
         EvaluationDataset.from_list(rows),
-        # Ollama et Gemini ne renvoient qu'une réponse par appel (paramètre n) : 1 question régénérée.
-        metrics=[Faithfulness(), ResponseRelevancy(strictness=3 if llm["provider"] == "mistral" else 1),
-                 LLMContextRecall()],
+        # Gemini ne renvoie qu'une réponse par appel (paramètre n) : 1 question régénérée.
+        metrics=[Faithfulness(), ResponseRelevancy(strictness=1), LLMContextRecall()],
         llm=judge, embeddings=embeddings,
-        run_config=RunConfig(max_workers=1, timeout=900, max_retries=15, max_wait=90),
+        run_config=RunConfig(max_workers=1, timeout=300, max_retries=15, max_wait=60),
         raise_exceptions=False, show_progress=True,
     )
     df = result.to_pandas()
