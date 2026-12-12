@@ -9,7 +9,8 @@ Ragas note avec un LLM juge Gemini (gemini-3.5-flash) :
     python scripts/evaluate_ragas.py              # les 15 questions
     python scripts/evaluate_ragas.py --limit 5    # les 5 premières
 
-Prérequis : GEMINI_API_KEY dans .env (clé gratuite : aistudio.google.com). Sorties : reports/ragas_s3.json, docs/S3/resultats_ragas.md
+Prérequis : GEMINI_API_KEY dans .env (clé gratuite : aistudio.google.com).
+Sorties : reports/ragas_s3.json, docs/S3/resultats_ragas.md
 """
 
 from __future__ import annotations
@@ -79,16 +80,28 @@ def main() -> None:
             else:
                 print(f"{t['id']} ignorée (réseau indisponible)", flush=True)
                 continue
-            run = {"id": t["id"], "question": t["question"], "answer": res.answer, "contexts": res.contexts,
-                   "retrieved_doc_ids": [h.doc_id for h in res.hits],
-                   "expected_doc_ids": t["expected_doc_ids"],
-                   "timings_ms": {k: round(v, 1) for k, v in res.timings.items()}, "usage": res.usage}
+            run = {
+                "id": t["id"],
+                "question": t["question"],
+                "answer": res.answer,
+                "contexts": res.contexts,
+                "retrieved_doc_ids": [h.doc_id for h in res.hits],
+                "expected_doc_ids": t["expected_doc_ids"],
+                "timings_ms": {k: round(v, 1) for k, v in res.timings.items()},
+                "usage": res.usage,
+            }
             cache[t["id"]] = run
             cache_path.write_text(json.dumps(cache, indent=2, ensure_ascii=False), encoding="utf-8")
             if rate_limited:
                 time.sleep(6)  # quota gratuit (environ 10 requêtes / minute)
-        rows.append({"user_input": t["question"], "response": run["answer"],
-                     "retrieved_contexts": run["contexts"], "reference": t["reference"]})
+        rows.append(
+            {
+                "user_input": t["question"],
+                "response": run["answer"],
+                "retrieved_contexts": run["contexts"],
+                "reference": t["reference"],
+            }
+        )
         runs.append({k: v for k, v in run.items() if k != "contexts"})
         print(f"{t['id']} TTFT {run['timings_ms'].get('ttft', 0):.0f} ms | {run['answer'][:90]}…", flush=True)
 
@@ -101,17 +114,26 @@ def main() -> None:
 
     default_judge = "qwen2.5:7b" if llm["provider"] == "ollama" else "gemini-3.5-flash"
     judge_name = os.getenv("JUDGE_MODEL_NAME", default_judge)
-    judge = LangchainLLMWrapper(ChatOpenAI(model=judge_name, base_url=llm["base_url"],
-                                           api_key=llm["api_key"], temperature=0, max_retries=6,
-                                           timeout=120))
+    judge = LangchainLLMWrapper(
+        ChatOpenAI(
+            model=judge_name,
+            base_url=llm["base_url"],
+            api_key=llm["api_key"],
+            temperature=0,
+            max_retries=6,
+            timeout=120,
+        )
+    )
     embeddings = LangchainEmbeddingsWrapper(e5_embeddings(engine.embedder))
     result = evaluate(
         EvaluationDataset.from_list(rows),
         # Gemini ne renvoie qu'une réponse par appel (paramètre n) : 1 question régénérée.
         metrics=[Faithfulness(), ResponseRelevancy(strictness=1), LLMContextRecall()],
-        llm=judge, embeddings=embeddings,
+        llm=judge,
+        embeddings=embeddings,
         run_config=RunConfig(max_workers=1, timeout=300, max_retries=15, max_wait=60),
-        raise_exceptions=False, show_progress=True,
+        raise_exceptions=False,
+        show_progress=True,
     )
     df = result.to_pandas()
     for run, (_, r) in zip(runs, df.iterrows(), strict=True):
@@ -126,42 +148,84 @@ def main() -> None:
         vals = [r["timings_ms"][key] for r in runs if key in r["timings_ms"]]
         return round(statistics.mean(vals), 1) if vals else None
 
-    latency = {k: mean_t(k) for k in ("encode", "dense", "sparse", "rrf", "rerank", "ttft",
-                                       "retrieval_total", "total", "generation")}
-    tokens = {k: round(statistics.mean(r["usage"].get(k, 0) for r in runs), 1)
-              for k in ("prompt_tokens", "completion_tokens", "total_tokens")}
-    out = {"date": date.today().isoformat(), "provider": llm["provider"], "generator": engine.llm_model,
-           "judge": judge_name,
-           "embedding_model": engine.settings.embedding_model, "reranker": engine.reranker_name,
-           "thresholds": THRESHOLDS, "means": means, "latency_mean_ms": latency,
-           "tokens_mean": tokens, "runs": runs}
-    (ROOT / "reports" / "ragas_s3.json").write_text(json.dumps(out, indent=2, ensure_ascii=False),
-                                                    encoding="utf-8")
+    latency = {
+        k: mean_t(k)
+        for k in (
+            "encode",
+            "dense",
+            "sparse",
+            "rrf",
+            "rerank",
+            "ttft",
+            "retrieval_total",
+            "total",
+            "generation",
+        )
+    }
+    tokens = {
+        k: round(statistics.mean(r["usage"].get(k, 0) for r in runs), 1)
+        for k in ("prompt_tokens", "completion_tokens", "total_tokens")
+    }
+    out = {
+        "date": date.today().isoformat(),
+        "provider": llm["provider"],
+        "generator": engine.llm_model,
+        "judge": judge_name,
+        "embedding_model": engine.settings.embedding_model,
+        "reranker": engine.reranker_name,
+        "thresholds": THRESHOLDS,
+        "means": means,
+        "latency_mean_ms": latency,
+        "tokens_mean": tokens,
+        "runs": runs,
+    }
+    (ROOT / "reports" / "ragas_s3.json").write_text(
+        json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
 
     def fmt(v, m):
         return "—" if v is None else f"{v:.2f} {'✅' if v >= THRESHOLDS[m] else '⚠️'}"
 
-    lines = ["# Résultats Ragas — Séance 3", "",
-             f"- **Date :** {out['date']} | **Questions :** {len(runs)} (`data/benchmark_golden.json`)",
-             f"- **Générateur :** `{engine.llm_model}` | **Juge :** `{judge_name}` | "
-             f"**Reranker :** `{engine.reranker_name}`", "",
-             "| ID | Question | Faithfulness ≥ 0,85 | Answer Relevance ≥ 0,80 | Context Recall ≥ 0,80 |",
-             "|---|---|---|---|---|"]
+    lines = [
+        "# Résultats Ragas — Séance 3",
+        "",
+        f"- **Date :** {out['date']} | **Questions :** {len(runs)} (`data/benchmark_golden.json`)",
+        f"- **Générateur :** `{engine.llm_model}` | **Juge :** `{judge_name}` | "
+        f"**Reranker :** `{engine.reranker_name}`",
+        "",
+        "| ID | Question | Faithfulness ≥ 0,85 | Answer Relevance ≥ 0,80 | Context Recall ≥ 0,80 |",
+        "|---|---|---|---|---|",
+    ]
     for r in runs:
         s = r["scores"]
-        lines.append(f"| {r['id']} | {r['question']} | {fmt(s['faithfulness'], 'faithfulness')} | "
-                     f"{fmt(s['answer_relevancy'], 'answer_relevancy')} | "
-                     f"{fmt(s['context_recall'], 'context_recall')} |")
-    lines.append(f"| **MOYENNE** | | **{fmt(means['faithfulness'], 'faithfulness')}** | "
-                 f"**{fmt(means['answer_relevancy'], 'answer_relevancy')}** | "
-                 f"**{fmt(means['context_recall'], 'context_recall')}** |")
-    lines += ["", "## Latence moyenne et budget de tokens", "",
-              "| Étape | Moyenne (ms) | Seuil (ms) |", "|---|---|---|"]
+        lines.append(
+            f"| {r['id']} | {r['question']} | {fmt(s['faithfulness'], 'faithfulness')} | "
+            f"{fmt(s['answer_relevancy'], 'answer_relevancy')} | "
+            f"{fmt(s['context_recall'], 'context_recall')} |"
+        )
+    lines.append(
+        f"| **MOYENNE** | | **{fmt(means['faithfulness'], 'faithfulness')}** | "
+        f"**{fmt(means['answer_relevancy'], 'answer_relevancy')}** | "
+        f"**{fmt(means['context_recall'], 'context_recall')}** |"
+    )
+    lines += [
+        "",
+        "## Latence moyenne et budget de tokens",
+        "",
+        "| Étape | Moyenne (ms) | Seuil (ms) |",
+        "|---|---|---|",
+    ]
     for k in ("encode", "dense", "sparse", "rrf", "rerank", "ttft", "total"):
         if latency.get(k) is not None:
             lines.append(f"| {k} | {latency[k]} | < {SLA_MS[k]} |")
-    lines += ["", f"Tokens par question (moyenne) : {tokens['prompt_tokens']} en entrée, "
-              f"{tokens['completion_tokens']} en sortie.", "", "## Réponses générées", ""]
+    lines += [
+        "",
+        f"Tokens par question (moyenne) : {tokens['prompt_tokens']} en entrée, "
+        f"{tokens['completion_tokens']} en sortie.",
+        "",
+        "## Réponses générées",
+        "",
+    ]
     for r in runs:
         lines += [f"**{r['id']} — {r['question']}**", "", f"> {r['answer']}", ""]
     (ROOT / "docs" / "S3").mkdir(parents=True, exist_ok=True)

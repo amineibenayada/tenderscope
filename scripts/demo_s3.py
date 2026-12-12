@@ -33,7 +33,10 @@ def show(title: str, hits, score_label: str, score_attr: str) -> None:
             extra.append(f"BM25 #{h.rank_bm25}")
         print(f" [{i}] {score_label} {getattr(h, score_attr):7.3f} | Avis {h.doc_id} | {', '.join(extra)}")
         print(f"     {h.payload.get('objet', '')[:88]}")
-        print(f"     {h.payload.get('acheteur', '')[:60]} | dép. {', '.join(h.payload.get('departement') or [])}")
+        print(
+            f"     {h.payload.get('acheteur', '')[:60]} | "
+            f"dép. {', '.join(h.payload.get('departement') or [])}"
+        )
 
 
 def main() -> None:
@@ -59,8 +62,13 @@ def main() -> None:
     t = after.timings
     print("\nLatence par étape (S3)")
     print("-" * W)
-    for key, label in (("encode", "Encodage E5"), ("dense", "Dense Qdrant Top-20"),
-                       ("sparse", "BM25 Top-20"), ("rrf", "Fusion RRF"), ("rerank", "Cross-Encoder 10→5")):
+    for key, label in (
+        ("encode", "Encodage E5"),
+        ("dense", "Dense Qdrant Top-20"),
+        ("sparse", "BM25 Top-20"),
+        ("rrf", "Fusion RRF"),
+        ("rerank", "Cross-Encoder 10→5"),
+    ):
         ok = "OK " if t[key] < SLA_MS[key] else "HORS SLA"
         print(f"  {label:22s} {t[key]:8.1f} ms   (seuil < {SLA_MS[key]} ms)  {ok}")
     print(f"  {'Retrieval total':22s} {t['retrieval_total']:8.1f} ms   (dense et BM25 en parallèle)")
@@ -72,9 +80,11 @@ def main() -> None:
         for piece in engine.stream_generate(args.query, after.hits, t, usage):
             print(piece, end="", flush=True)
         total = t["retrieval_total"] + t.get("ttft", 0)
-        print(f"\n\n  TTFT {t.get('ttft', 0):.0f} ms | latence avant affichage {total:.0f} ms "
-              f"(seuil < 1000) | tokens : {usage.get('prompt_tokens', '?')} en entrée, "
-              f"{usage.get('completion_tokens', '?')} en sortie")
+        print(
+            f"\n\n  TTFT {t.get('ttft', 0):.0f} ms | latence avant affichage {total:.0f} ms "
+            f"(seuil < 1000) | tokens : {usage.get('prompt_tokens', '?')} en entrée, "
+            f"{usage.get('completion_tokens', '?')} en sortie"
+        )
 
 
 if __name__ == "__main__":

@@ -26,8 +26,11 @@ sys.path.insert(0, str(ROOT))
 from app.services.rag_engine import SLA_MS, HybridRAGEngine  # noqa: E402
 
 MODES = ("dense", "hybrid", "hybrid_rerank")
-LABELS = {"dense": "Dense seul (S2)", "hybrid": "Hybride dense + BM25 (RRF)",
-          "hybrid_rerank": "Hybride + reranker (S3)"}
+LABELS = {
+    "dense": "Dense seul (S2)",
+    "hybrid": "Hybride dense + BM25 (RRF)",
+    "hybrid_rerank": "Hybride + reranker (S3)",
+}
 
 
 def doc_ranking(hits) -> list[str]:
@@ -59,8 +62,9 @@ def main() -> None:
             results[mode]["per_question"].append({"id": t["id"], "rank": rank, "top5": docs})
             for k, v in res.timings.items():
                 results[mode]["timings"].setdefault(k, []).append(v)
-        print(f"{t['id']}: " + "  ".join(
-            f"{m}={results[m]['per_question'][-1]['rank'] or '—'}" for m in MODES))
+        print(
+            f"{t['id']}: " + "  ".join(f"{m}={results[m]['per_question'][-1]['rank'] or '—'}" for m in MODES)
+        )
 
     summary = {}
     for mode in MODES:
@@ -70,44 +74,74 @@ def main() -> None:
             "recall_at_5": sum(r is not None for r in ranks) / n,
             "mrr_at_5": sum(1 / r for r in ranks if r) / n,
             "hit_at_1": sum(r == 1 for r in ranks) / n,
-            "latency_ms": {k: {"mean": round(statistics.mean(v), 1), "p95": round(p95(v), 1)}
-                           for k, v in results[mode]["timings"].items()},
+            "latency_ms": {
+                k: {"mean": round(statistics.mean(v), 1), "p95": round(p95(v), 1)}
+                for k, v in results[mode]["timings"].items()
+            },
         }
 
-    out = {"date": date.today().isoformat(), "questions": len(triplets), "candidates": 20,
-           "rrf_k": 60, "reranker": engine.reranker_name, "summary": summary,
-           "per_question": {m: results[m]["per_question"] for m in MODES}}
+    out = {
+        "date": date.today().isoformat(),
+        "questions": len(triplets),
+        "candidates": 20,
+        "rrf_k": 60,
+        "reranker": engine.reranker_name,
+        "summary": summary,
+        "per_question": {m: results[m]["per_question"] for m in MODES},
+    }
     (ROOT / "reports").mkdir(exist_ok=True)
-    (ROOT / "reports" / "benchmark_s3.json").write_text(json.dumps(out, indent=2, ensure_ascii=False),
-                                                        encoding="utf-8")
+    (ROOT / "reports" / "benchmark_s3.json").write_text(
+        json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
 
     lines = [
-        "# Benchmark du retrieval S3 : dense contre hybride contre hybride + reranker", "",
+        "# Benchmark du retrieval S3 : dense contre hybride contre hybride + reranker",
+        "",
         f"- **Date :** {out['date']} | **Golden Dataset :** {len(triplets)} questions "
         "(`data/benchmark_golden.json`)",
-        f"- **Candidats :** 20 par voie | **RRF :** k = 60 | **Reranker :** `{engine.reranker_name}` sur les 10 premiers (128 tokens)",
-        "- **Niveau :** avis distincts (chunks dédoublonnés), Top-5", "",
+        f"- **Candidats :** 20 par voie | **RRF :** k = 60 | "
+        f"**Reranker :** `{engine.reranker_name}` sur les 10 premiers (128 tokens)",
+        "- **Niveau :** avis distincts (chunks dédoublonnés), Top-5",
+        "",
         "| Configuration | Recall@5 | MRR@5 | Hit@1 | Latence retrieval moy. (ms) | p95 (ms) |",
         "|---|---|---|---|---|---|",
     ]
     for m in MODES:
         s = summary[m]
         lat = s["latency_ms"]["retrieval_total"]
-        lines.append(f"| {LABELS[m]} | {s['recall_at_5']:.0%} | {s['mrr_at_5']:.3f} | {s['hit_at_1']:.0%} "
-                     f"| {lat['mean']} | {lat['p95']} |")
-    lines += ["", "## Latence par étape (configuration S3)", "",
-              "| Étape | Moyenne (ms) | p95 (ms) | Seuil SLA (ms) | Statut |", "|---|---|---|---|---|"]
-    names = {"encode": "1. Encodage requête (E5)", "dense": "2. Recherche dense Qdrant (Top-20)",
-             "sparse": "3. Recherche BM25 (Top-20)", "rrf": "4. Fusion RRF",
-             "rerank": "5. Reranking Cross-Encoder (10 → 5)"}
+        lines.append(
+            f"| {LABELS[m]} | {s['recall_at_5']:.0%} | {s['mrr_at_5']:.3f} | {s['hit_at_1']:.0%} "
+            f"| {lat['mean']} | {lat['p95']} |"
+        )
+    lines += [
+        "",
+        "## Latence par étape (configuration S3)",
+        "",
+        "| Étape | Moyenne (ms) | p95 (ms) | Seuil SLA (ms) | Statut |",
+        "|---|---|---|---|---|",
+    ]
+    names = {
+        "encode": "1. Encodage requête (E5)",
+        "dense": "2. Recherche dense Qdrant (Top-20)",
+        "sparse": "3. Recherche BM25 (Top-20)",
+        "rrf": "4. Fusion RRF",
+        "rerank": "5. Reranking Cross-Encoder (10 → 5)",
+    }
     for k, label in names.items():
         lat = summary["hybrid_rerank"]["latency_ms"].get(k)
         if lat:
             ok = lat["mean"] < SLA_MS[k]
-            lines.append(f"| {label} | {lat['mean']} | {lat['p95']} | < {SLA_MS[k]} | "
-                         f"{'Validé' if ok else 'Hors SLA'} |")
-    lines += ["", "## Rang de l'avis attendu par question (— = absent du Top-5)", "",
-              "| ID | Type | Question | Dense | Hybride | Hybride + reranker |", "|---|---|---|---|---|---|"]
+            lines.append(
+                f"| {label} | {lat['mean']} | {lat['p95']} | < {SLA_MS[k]} | "
+                f"{'Validé' if ok else 'Hors SLA'} |"
+            )
+    lines += [
+        "",
+        "## Rang de l'avis attendu par question (— = absent du Top-5)",
+        "",
+        "| ID | Type | Question | Dense | Hybride | Hybride + reranker |",
+        "|---|---|---|---|---|---|",
+    ]
     for i, t in enumerate(triplets):
         r = [results[m]["per_question"][i]["rank"] or "—" for m in MODES]
         lines.append(f"| {t['id']} | {t['type']} | {t['question']} | {r[0]} | {r[1]} | {r[2]} |")
@@ -117,8 +151,10 @@ def main() -> None:
     print("\n" + "=" * 78)
     for m in MODES:
         s = summary[m]
-        print(f" {LABELS[m]:30s} Recall@5={s['recall_at_5']:.0%}  MRR@5={s['mrr_at_5']:.3f}  "
-              f"Hit@1={s['hit_at_1']:.0%}  latence={s['latency_ms']['retrieval_total']['mean']} ms")
+        print(
+            f" {LABELS[m]:30s} Recall@5={s['recall_at_5']:.0%}  MRR@5={s['mrr_at_5']:.3f}  "
+            f"Hit@1={s['hit_at_1']:.0%}  latence={s['latency_ms']['retrieval_total']['mean']} ms"
+        )
     print("=" * 78)
     print("Rapports : reports/benchmark_s3.json, docs/S3/benchmark_retrieval_s3.md")
 
