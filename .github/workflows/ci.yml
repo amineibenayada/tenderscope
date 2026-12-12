@@ -14,7 +14,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Dépendances légères (les tests unitaires n'exigent ni torch ni Qdrant)
-        run: pip install pytest pytest-asyncio ruff python-dotenv
+        run: pip install pytest pytest-asyncio ruff python-dotenv numpy scipy
       - name: Lint Ruff
         run: ruff check .
       - name: Tests unitaires
