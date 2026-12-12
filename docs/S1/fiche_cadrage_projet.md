@@ -89,7 +89,7 @@ flowchart LR
 | **Base Vectorielle retenue** | [x] **Qdrant** (v1.9) · [ ] Milvus · [ ] pgvector | Voir `docs/S1/choix_base_vectorielle.md` |
 | **Justification du choix** | **Filtrage de payload à chaud** dans le graphe HNSW : la requête « département 75 + date limite > X + catégorie SERVICES » renvoie exactement *k* résultats valides sans perte de recall. Index de payload (keyword/float), conteneur unique léger, API REST/gRPC, dashboard web pour l'audit. |
 | **Reranker (Cross-Encoder)** | **`BAAI/bge-reranker-base`** (imposé) comparé en S3 à **`BAAI/bge-reranker-v2-m3`** (multilingue) | Choix tranché par mesure sur le Golden Dataset (Recall@5, latence < 150 ms), pas au ressenti |
-| **LLM de Génération** | **Mistral Small via API** (hébergement européen) · repli **GPT-4o-mini** · **Ollama (Mistral 7B)** en local pour le développement | Sélection par variable `LLM_PROVIDER`. Tous les tests utilisent un **mock** (zéro coût). |
+| **LLM de Génération** | **Gemini via API** (offre gratuite Google AI Studio, sans carte bancaire), utilisé à partir de la S3 · **Ollama** en local en option | Sélection par variable `LLM_PROVIDER`. Tous les tests utilisent un **mock** (zéro coût). |
 | **Stockage relationnel** | **PostgreSQL 16** (asyncpg) | Table `avis` (métadonnées structurées → futur Text-to-SQL BI) + table `ingestion_runs` (journal d'audit MLOps) |
 
 ---
