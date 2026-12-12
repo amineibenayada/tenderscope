@@ -1,0 +1,218 @@
+{
+  "date": "2026-12-12",
+  "provider": "gemini",
+  "generator": "gemini-3.5-flash-lite",
+  "judge": "gemini-3.1-flash-lite",
+  "embedding_model": "intfloat/multilingual-e5-small",
+  "reranker": "BAAI/bge-reranker-base",
+  "thresholds": {
+    "faithfulness": 0.85,
+    "answer_relevancy": 0.8,
+    "context_recall": 0.8
+  },
+  "means": {
+    "faithfulness": 1.0,
+    "answer_relevancy": 0.943,
+    "context_recall": 0.95
+  },
+  "latency_mean_ms": {
+    "encode": 56.0,
+    "dense": 9.1,
+    "sparse": 2.3,
+    "rrf": 0.1,
+    "rerank": 1284.9,
+    "ttft": 1111.9,
+    "retrieval_total": 1350.6,
+    "total": 2462.5,
+    "generation": 1519.1
+  },
+  "tokens_mean": {
+    "prompt_tokens": 1297.4,
+    "completion_tokens": 128.8,
+    "total_tokens": 1426.2
+  },
+  "runs": [
+    {
+      "id": "G01",
+      "question": "Quel acheteur public cherche un prestataire pour préparer et livrer des repas froids aux collèges de Meurthe-et-Moselle, et jusqu'à quand peut-on répondre ?",
+      "answer": "Le Conseil départemental de Meurthe-et-Moselle recherche un prestataire pour la confection et la livraison de repas en liaison froide pour les besoins du Département et des collèges de Meurthe-et-Moselle [Avis BOAMP 26-116304]. La date limite de réponse pour cet avis est fixée au 7 janvier 2027 à 16h00 [Avis BOAMP 26-116304].",
+      "retrieved_doc_ids": [
+        "26-116304",
+        "26-116304",
+        "26-116304",
+        "26-116304",
+        "26-116304",
+        "26-116304"
+      ],
+      "expected_doc_ids": [
+        "26-116304"
+      ],
+      "timings_ms": {
+        "encode": 43.0,
+        "dense": 10.9,
+        "sparse": 2.5,
+        "rrf": 0.1,
+        "rerank": 1258.9,
+        "retrieval_total": 1315.1,
+        "ttft": 1080.5,
+        "generation": 1322.8,
+        "total": 2395.6
+      },
+      "usage": {
+        "completion_tokens": 104,
+        "prompt_tokens": 1487,
+        "total_tokens": 1591
+      },
+      "scores": {
+        "faithfulness": null,
+        "answer_relevancy": null,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "G02",
+      "question": "Combien de badges télépéage le Département de l'Ain peut-il commander au maximum par période, pour chaque lot ?",
+      "answer": "Pour le lot n°2, le Département de l'Ain peut commander un maximum de 130 badges télépéage pour la période initiale et chaque période de reconduction éventuelle [Avis BOAMP 26-116306]. Pour le lot n°1, le maximum est de 670 badges télépéage pour la période initiale et chaque période de reconduction éventuelle [Avis BOAMP 26-116306]. Cela représente un total maximal de 520 badges pour le lot n°2 et de 2 680 badges pour le lot n°1 sur la durée totale de l'accord-cadre [Avis BOAMP 26-116306].",
+      "retrieved_doc_ids": [
+        "26-116306",
+        "26-116306",
+        "26-116306",
+        "26-116306",
+        "26-116306",
+        "26-116306"
+      ],
+      "expected_doc_ids": [
+        "26-116306"
+      ],
+      "timings_ms": {
+        "encode": 68.0,
+        "dense": 10.1,
+        "sparse": 2.3,
+        "rrf": 0.0,
+        "rerank": 1366.8,
+        "retrieval_total": 1445.0,
+        "ttft": 966.6,
+        "generation": 1603.5,
+        "total": 2411.6
+      },
+      "usage": {
+        "completion_tokens": 162,
+        "prompt_tokens": 1431,
+        "total_tokens": 1593
+      },
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.911,
+        "context_recall": 0.75
+      }
+    },
+    {
+      "id": "G03",
+      "question": "Quel département lance des études sur les chutes de blocs et les talus instables, et comment l'accord-cadre est-il exécuté ?",
+      "answer": "Le Département de l'Ardèche lance des études de risques de chutes de blocs, de talus instables et de surveillance des équipements [Avis BOAMP 26-116309]. Cet accord-cadre est exécuté par l'émission de bons de commande [Avis BOAMP 26-116309]. Les prestations sont réglées par des prix unitaires [Avis BOAMP 26-116309]. L'exécution des prestations débute à compter de la date de notification du contrat [Avis BOAMP 26-116309].",
+      "retrieved_doc_ids": [
+        "26-116309",
+        "26-116309",
+        "26-116309",
+        "26-114514",
+        "26-116309"
+      ],
+      "expected_doc_ids": [
+        "26-116309"
+      ],
+      "timings_ms": {
+        "encode": 50.7,
+        "dense": 9.0,
+        "sparse": 2.2,
+        "rrf": 0.1,
+        "rerank": 1292.6,
+        "retrieval_total": 1352.4,
+        "ttft": 1572.4,
+        "generation": 2022.4,
+        "total": 2924.8
+      },
+      "usage": {
+        "completion_tokens": 133,
+        "prompt_tokens": 1241,
+        "total_tokens": 1374
+      },
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.925,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "G04",
+      "question": "À quoi correspond la référence 27SRP03 et quelle est sa date limite ?",
+      "answer": "La référence 27SRP03 correspond à la réhabilitation du pont de Saint Just, un marché de travaux lancé par le Département de l'Ardèche (dép. 07) [Avis BOAMP 26-116311]. La date limite de réponse pour cette consultation est fixée au 29 janvier 2027 à 12h00 [Avis BOAMP 26-116311].",
+      "retrieved_doc_ids": [
+        "26-116311",
+        "26-116311",
+        "26-116311",
+        "26-114906",
+        "26-114715"
+      ],
+      "expected_doc_ids": [
+        "26-116311"
+      ],
+      "timings_ms": {
+        "encode": 42.5,
+        "dense": 6.9,
+        "sparse": 1.5,
+        "rrf": 0.1,
+        "rerank": 1228.0,
+        "retrieval_total": 1277.4,
+        "ttft": 1001.9,
+        "generation": 1187.2,
+        "total": 2279.4
+      },
+      "usage": {
+        "completion_tokens": 100,
+        "prompt_tokens": 1121,
+        "total_tokens": 1221
+      },
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.971,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "G05",
+      "question": "Le Conseil départemental du Gard cherche-t-il un garage pour entretenir ses poids lourds et ses engins de travaux publics ?",
+      "answer": "Le Conseil départemental du Gard recherche effectivement des prestataires pour l'entretien et la réparation de sa flotte de véhicules, de poids lourds, d'engins agricoles et d'engins de TP [Avis 26-116316]. Cet accord-cadre multi-attributaires concerne notamment les engins de travaux publics et les pelles mécaniques de marques Liebherr et Caterpillar dans le département du Gard [Avis 26-116316]. La date limite de réponse pour cette consultation est fixée au 5 janvier 2027 à 16h00 [Avis 26-116316].",
+      "retrieved_doc_ids": [
+        "26-116316",
+        "26-116316",
+        "26-116316",
+        "26-116316",
+        "26-116316"
+      ],
+      "expected_doc_ids": [
+        "26-116316"
+      ],
+      "timings_ms": {
+        "encode": 76.0,
+        "dense": 8.7,
+        "sparse": 2.9,
+        "rrf": 0.0,
+        "rerank": 1278.1,
+        "retrieval_total": 1363.0,
+        "ttft": 938.0,
+        "generation": 1459.5,
+        "total": 2301.0
+      },
+      "usage": {
+        "completion_tokens": 145,
+        "prompt_tokens": 1207,
+        "total_tokens": 1352
+      },
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.963,
+        "context_recall": 1.0
+      }
+    }
+  ]
+}

@@ -1,0 +1,216 @@
+{
+  "date": "2026-12-12",
+  "provider": "gemini",
+  "generator": "gemini-3.5-flash-lite",
+  "judge": "gemini-3.1-flash-lite",
+  "embedding_model": "intfloat/multilingual-e5-small",
+  "reranker": "BAAI/bge-reranker-base",
+  "thresholds": {
+    "faithfulness": 0.85,
+    "answer_relevancy": 0.8,
+    "context_recall": 0.8
+  },
+  "means": {
+    "faithfulness": 0.7,
+    "answer_relevancy": 0.736,
+    "context_recall": 0.7
+  },
+  "latency_mean_ms": {
+    "encode": 49.8,
+    "dense": 8.6,
+    "sparse": 2.2,
+    "rrf": 0.1,
+    "rerank": 1368.4,
+    "ttft": 1994.3,
+    "retrieval_total": 1426.9,
+    "total": 3421.2,
+    "generation": 2564.5
+  },
+  "tokens_mean": {
+    "prompt_tokens": 1198.6,
+    "completion_tokens": 85.6,
+    "total_tokens": 1284.2
+  },
+  "runs": [
+    {
+      "id": "G01",
+      "question": "Quel acheteur public cherche un prestataire pour préparer et livrer des repas froids aux collèges de Meurthe-et-Moselle, et jusqu'à quand peut-on répondre ?",
+      "answer": "Je ne trouve pas cette information dans les avis fournis.",
+      "retrieved_doc_ids": [
+        "26-116304",
+        "26-116304",
+        "26-116304",
+        "26-116304",
+        "26-116304"
+      ],
+      "expected_doc_ids": [
+        "26-116304"
+      ],
+      "timings_ms": {
+        "encode": 44.3,
+        "dense": 11.3,
+        "sparse": 2.4,
+        "rrf": 0.1,
+        "rerank": 1327.1,
+        "retrieval_total": 1382.9,
+        "ttft": 2814.2,
+        "generation": 2861.7,
+        "total": 4197.1
+      },
+      "usage": {
+        "completion_tokens": 11,
+        "prompt_tokens": 1218,
+        "total_tokens": 1229
+      },
+      "scores": {
+        "faithfulness": 0.5,
+        "answer_relevancy": 0.0,
+        "context_recall": 0.5
+      }
+    },
+    {
+      "id": "G02",
+      "question": "Combien de badges télépéage le Département de l'Ain peut-il commander au maximum par période ?",
+      "answer": "Pour la période initiale et chaque période de reconduction, l'accord-cadre prévoit un maximum de 13",
+      "retrieved_doc_ids": [
+        "26-116306",
+        "26-116306",
+        "26-116306",
+        "26-116306",
+        "26-116306"
+      ],
+      "expected_doc_ids": [
+        "26-116306"
+      ],
+      "timings_ms": {
+        "encode": 60.6,
+        "dense": 8.6,
+        "sparse": 2.1,
+        "rrf": 0.1,
+        "rerank": 1461.1,
+        "retrieval_total": 1530.4,
+        "ttft": 1631.1,
+        "generation": 2207.6,
+        "total": 3161.5
+      },
+      "usage": {
+        "completion_tokens": 24,
+        "prompt_tokens": 1206,
+        "total_tokens": 1230
+      },
+      "scores": {
+        "faithfulness": 0.0,
+        "answer_relevancy": 0.845,
+        "context_recall": 0.0
+      }
+    },
+    {
+      "id": "G03",
+      "question": "Quel département lance des études sur les chutes de blocs et les talus instables, et comment l'accord-cadre est-il exécuté ?",
+      "answer": "Le Département de l'Ardèche lance des études de risques de chutes de blocs, de talus instables et de surveillance des équipements [Avis BOAMP 26-116309]. Cet accord-cadre est exécuté par l'émission de bons de commande [Avis BOAMP 26-116309]. Les prestations sont réglées par des prix unitaires [Avis BOAMP 26-116309]. Les montants estimatifs fournis sont indicatifs et comprennent la totalité des périodes de reconduction [Avis BOAMP 26-116309].",
+      "retrieved_doc_ids": [
+        "26-116309",
+        "26-116309",
+        "26-116309",
+        "26-114514",
+        "26-116309"
+      ],
+      "expected_doc_ids": [
+        "26-116309"
+      ],
+      "timings_ms": {
+        "encode": 54.6,
+        "dense": 7.3,
+        "sparse": 3.0,
+        "rrf": 0.1,
+        "rerank": 1382.3,
+        "retrieval_total": 1444.3,
+        "ttft": 921.7,
+        "generation": 1176.5,
+        "total": 2366.0
+      },
+      "usage": {
+        "completion_tokens": 135,
+        "prompt_tokens": 1241,
+        "total_tokens": 1376
+      },
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.95,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "G04",
+      "question": "À quoi correspond la référence 27SRP03 et quelle est sa date limite ?",
+      "answer": "La référence 27SRP03 correspond à un marché de travaux ayant pour objet la réhabilitation du pont de Saint Just [Avis 26-116311]. Cet acheteur public est le Département de l'Ardèche [Avis 26-116311]. La date limite de réponse pour cette consultation est fixée au 29 janvier 2027 à 12:00 [Avis 26-116311].",
+      "retrieved_doc_ids": [
+        "26-116311",
+        "26-116311",
+        "26-116311",
+        "26-114906",
+        "26-114715"
+      ],
+      "expected_doc_ids": [
+        "26-116311"
+      ],
+      "timings_ms": {
+        "encode": 43.7,
+        "dense": 7.1,
+        "sparse": 2.1,
+        "rrf": 0.1,
+        "rerank": 1413.0,
+        "retrieval_total": 1463.9,
+        "ttft": 2081.1,
+        "generation": 3720.8,
+        "total": 3545.0
+      },
+      "usage": {
+        "completion_tokens": 107,
+        "prompt_tokens": 1121,
+        "total_tokens": 1228
+      },
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.934,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "G05",
+      "question": "Le Conseil départemental du Gard cherche-t-il un garage pour entretenir ses poids lourds et ses engins de travaux publics ?",
+      "answer": "Le Conseil départemental du Gard recherche effectivement des prestataires pour l'entretien et la réparation de sa flotte de véhicules, de poids lourds, d'engins agricoles et d'engins de TP [Avis BOAMP 26-116316]. Cet accord-cadre multi-attributaires concerne notamment les engins de travaux publics et les pelles mécaniques de marques Liebherr et Caterpillar dans le département du Gard [Avis BOAMP 26-116316]. La date limite de réponse pour cette consultation est fixée au 5 janvier 2027 à 16h00 [Avis BOAMP 26-116316].",
+      "retrieved_doc_ids": [
+        "26-116316",
+        "26-116316",
+        "26-116316",
+        "26-116316",
+        "26-116316"
+      ],
+      "expected_doc_ids": [
+        "26-116316"
+      ],
+      "timings_ms": {
+        "encode": 45.6,
+        "dense": 8.6,
+        "sparse": 1.4,
+        "rrf": 0.1,
+        "rerank": 1258.7,
+        "retrieval_total": 1313.1,
+        "ttft": 2523.4,
+        "generation": 2856.0,
+        "total": 3836.5
+      },
+      "usage": {
+        "completion_tokens": 151,
+        "prompt_tokens": 1207,
+        "total_tokens": 1358
+      },
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.95,
+        "context_recall": 1.0
+      }
+    }
+  ]
+}
