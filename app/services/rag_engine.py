@@ -6,7 +6,7 @@ Pipeline complet, instrumenté étape par étape :
               └─► 3. recherche lexicale BM25 (Top-20) ─────────────────────────────────────┤
                                                                                          4. fusion RRF (k = 60)
                                                                                          5. reranking Cross-Encoder (10 meilleurs → Top-5)
-                                                                                         6. génération LLM (Ollama local ou Mistral, streaming, TTFT)
+                                                                                         6. génération LLM Gemini (streaming, TTFT)
 
 Pourquoi hybride ?
 - le dense trouve par le SENS (« ménage » ≈ « nettoyage ») mais rate les entités rares
@@ -56,14 +56,12 @@ CANDIDATES = int(os.getenv("RETRIEVAL_CANDIDATES", "20"))     # Top-20 par voie 
 RERANK_CANDIDATES = int(os.getenv("RERANK_CANDIDATES", "10"))
 TOP_K = 5
 RERANK_MAX_LENGTH = int(os.getenv("RERANK_MAX_LENGTH", "128"))
-# Fournisseurs LLM, tous via l'API compatible OpenAI : gemini (gratuit, sans carte), ollama (local),
-# mistral (payant à l'usage). Choix par LLM_PROVIDER dans .env.
+# Fournisseurs LLM, via l'API compatible OpenAI : gemini (gratuit, sans carte bancaire, par défaut)
+# ou ollama (local, optionnel). Choix par LLM_PROVIDER dans .env.
 LLM_PROVIDERS = {
     "gemini": {"base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
                "model": "gemini-3.5-flash-lite", "key_env": "GEMINI_API_KEY"},
     "ollama": {"base_url": "http://127.0.0.1:11434/v1", "model": "qwen2.5:3b", "key_env": None},
-    "mistral": {"base_url": "https://api.mistral.ai/v1", "model": "mistral-small-latest",
-                "key_env": "MISTRAL_API_KEY"},
 }
 
 
@@ -287,27 +285,35 @@ class HybridRAGEngine:
 
     # ----- étapes du pipeline -----------------------------------------------------------------
     def dense_search(self, query: str, limit: int = CANDIDATES,
-                     filters: dict[str, Any] | None = None) -> tuple[list[Hit], dict[str, float]]:
+                     filters: dict[str, Any] | None = None,
+                     vector: list[float] | None = None) -> tuple[list[Hit], dict[str, float]]:
+        t0 = time.perf_counter()
+        if vector is None:
+            vector = self.embedder.encode_query(query)
+        t1 = time.perf_counter()
+        hits = self._qdrant_search(vector, limit, filters)
+        t2 = time.perf_counter()
+        return hits, {"encode": (t1 - t0) * 1000, "dense": (t2 - t1) * 1000}
+
+    def _qdrant_search(self, vector: list[float], limit: int,
+                       filters: dict[str, Any] | None) -> list[Hit]:
+        """Appel réseau à Qdrant (HNSW) : seule partie lancée dans un thread secondaire."""
         from qdrant_client.http import models as qm
 
         from app.ingestion.qdrant_store import build_filter
 
-        t0 = time.perf_counter()
-        vector = self.embedder.encode_query(query)
-        t1 = time.perf_counter()
         flt = filters or {}
         res = self.client.search(
             collection_name=self.collection, query_vector=vector, limit=limit, with_payload=True,
             query_filter=build_filter(flt.get("departement"), flt.get("category"), None,
                                       flt.get("deadline_after_ts")),
             search_params=qm.SearchParams(hnsw_ef=128))
-        t2 = time.perf_counter()
         hits = []
         for rank, r in enumerate(res, 1):
             p = dict(r.payload or {})
             hits.append(Hit(p.get("chunk_id"), p.get("doc_id"), f"{_header(p)}\n{p.get('content', '')}",
                             p, score_dense=float(r.score), rank_dense=rank))
-        return hits, {"encode": (t1 - t0) * 1000, "dense": (t2 - t1) * 1000}
+        return hits
 
     def sparse_search(self, query: str, limit: int = CANDIDATES,
                       filters: dict[str, Any] | None = None) -> tuple[list[Hit], dict[str, float]]:
@@ -365,10 +371,16 @@ class HybridRAGEngine:
             hits, tm = self.dense_search(query, top_k, filters)
             tm["retrieval_total"] = (time.perf_counter() - t0) * 1000
             return RAGResult(query, hits, tm, mode=mode)
-        # Les deux voies tournent en parallèle (le dense attend Qdrant, BM25 calcule en local).
-        f_dense = self._pool.submit(self.dense_search, query, CANDIDATES, filters)
+        # L'encodage (PyTorch) reste dans le thread principal : lancer PyTorch dans deux threads crée deux
+        # pools de calcul concurrents et ralentit ensuite le Cross-Encoder (mesuré : ×2). Seul l'appel
+        # réseau à Qdrant part en parallèle du calcul BM25.
+        t_enc = time.perf_counter()
+        vector = self.embedder.encode_query(query)
+        t_d = time.perf_counter()
+        f_dense = self._pool.submit(self._qdrant_search, vector, CANDIDATES, filters)
         sparse, tm_s = self.sparse_search(query, CANDIDATES, filters)
-        dense, tm_d = f_dense.result()
+        dense = f_dense.result()
+        tm_d = {"encode": (t_d - t_enc) * 1000, "dense": (time.perf_counter() - t_d) * 1000}
         fused, tm_f = self.reciprocal_rank_fusion(dense, sparse)
         timings = tm_d | tm_s | tm_f
         if mode == "hybrid":
@@ -404,9 +416,15 @@ class HybridRAGEngine:
         if effort:
             body["reasoning_effort"] = effort  # réflexion minimale : premier token plus rapide
         t0 = time.perf_counter()
-        for attempt in range(5):
-            resp = requests.post(f"{self.llm['base_url']}/chat/completions", json=body, stream=True,
-                                 timeout=300, headers={"Authorization": f"Bearer {key}"})
+        for attempt in range(6):
+            try:
+                resp = requests.post(f"{self.llm['base_url']}/chat/completions", json=body, stream=True,
+                                     timeout=300, headers={"Authorization": f"Bearer {key}"})
+            except requests.exceptions.ConnectionError:
+                if attempt == 5:
+                    raise
+                time.sleep(3 * (attempt + 1))  # réseau instable : on réessaie
+                continue
             if resp.status_code == 400 and "reasoning_effort" in body:
                 body.pop("reasoning_effort")  # modèle sans réglage de réflexion : on réessaie sans
                 continue
