@@ -1,0 +1,445 @@
+"""Moteur RAG hybride TenderScope (Séance 3).
+
+Pipeline complet, instrumenté étape par étape :
+
+    question ─┬─► 1. encodage E5 (bi-encoder) ─► 2. recherche dense Qdrant (HNSW, Top-20) ─┐
+              └─► 3. recherche lexicale BM25 (Top-20) ─────────────────────────────────────┤
+                                                                                         4. fusion RRF (k = 60)
+                                                                                         5. reranking Cross-Encoder (10 meilleurs → Top-5)
+                                                                                         6. génération LLM (Ollama local ou Mistral, streaming, TTFT)
+
+Pourquoi hybride ?
+- le dense trouve par le SENS (« ménage » ≈ « nettoyage ») mais rate les entités rares
+  (références comme « 27SRP03 », noms propres, codes) ;
+- BM25 trouve les MOTS exacts mais rate les synonymes ;
+- RRF fusionne les RANGS (pas les scores, qui ne sont pas sur la même échelle) :
+      score_rrf(d) = Σ_listes 1 / (k + rang(d)),  k = 60
+- le Cross-Encoder lit la question ET le passage ensemble (attention croisée) : plus précis
+  qu'un bi-encoder, mais plus lent, d'où son usage sur 20 candidats seulement.
+
+Usage minimal :
+    from app.services.rag_engine import HybridRAGEngine
+    engine = HybridRAGEngine()
+    result = engine.answer("Qui achète des lanternes pour l'éclairage public ?")
+    print(result.answer, result.timings)
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import pickle
+import re
+import time
+import unicodedata
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from app.ingestion.config import Settings, get_settings
+from app.ingestion.embeddings import Embedder
+
+logger = logging.getLogger("tenderscope.rag")
+
+ROOT = Path(__file__).resolve().parents[2]
+CACHE_DIR = ROOT / ".cache" / "bm25"
+
+RRF_K = 60
+CANDIDATES = int(os.getenv("RETRIEVAL_CANDIDATES", "20"))     # Top-20 par voie (dense, BM25)
+# Choix mesuré (docs/S3/choix_reranker.md) : reclasser les 10 meilleurs candidats RRF, textes
+# tronqués à 128 tokens → 4 fois plus rapide sur CPU, même Recall@5 et même Hit@1 que 20 × 256.
+RERANK_CANDIDATES = int(os.getenv("RERANK_CANDIDATES", "10"))
+TOP_K = 5
+RERANK_MAX_LENGTH = int(os.getenv("RERANK_MAX_LENGTH", "128"))
+# Fournisseurs LLM, tous via l'API compatible OpenAI : gemini (gratuit, sans carte), ollama (local),
+# mistral (payant à l'usage). Choix par LLM_PROVIDER dans .env.
+LLM_PROVIDERS = {
+    "gemini": {"base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+               "model": "gemini-3.5-flash-lite", "key_env": "GEMINI_API_KEY"},
+    "ollama": {"base_url": "http://127.0.0.1:11434/v1", "model": "qwen2.5:3b", "key_env": None},
+    "mistral": {"base_url": "https://api.mistral.ai/v1", "model": "mistral-small-latest",
+                "key_env": "MISTRAL_API_KEY"},
+}
+
+
+def llm_config(provider: str | None = None) -> dict[str, str | None]:
+    """Fournisseur, URL, modèle et clé du LLM, lus dans .env (LLM_PROVIDER, LLM_MODEL_NAME)."""
+    name = (provider or os.getenv("LLM_PROVIDER", "gemini")).strip().lower()
+    if name not in LLM_PROVIDERS:
+        name = "gemini"
+    cfg = LLM_PROVIDERS[name]
+    key = os.getenv(cfg["key_env"], "").strip() if cfg["key_env"] else "ollama"
+    base = os.getenv("OLLAMA_BASE_URL", cfg["base_url"]) if name == "ollama" else cfg["base_url"]
+    return {"provider": name, "base_url": base, "model": os.getenv("LLM_MODEL_NAME", cfg["model"]),
+            "api_key": key}
+
+# Seuils de la fiche d'évaluation S3 (ms)
+SLA_MS = {"encode": 30, "dense": 40, "sparse": 15, "rrf": 5, "rerank": 150, "ttft": 600, "total": 1000}
+
+SYSTEM_PROMPT = (
+    "Tu es TenderScope, assistant de veille des marchés publics pour les PME françaises.\n"
+    "Règles strictes :\n"
+    "1. Réponds UNIQUEMENT à partir des extraits d'avis BOAMP fournis dans le contexte.\n"
+    "2. Chaque fait (acheteur, objet, date limite, montant, lot) doit être suivi de sa source "
+    "entre crochets, par exemple [Avis 26-116360].\n"
+    "3. Si l'information n'est pas dans le contexte, réponds exactement : "
+    "« Je ne trouve pas cette information dans les avis fournis. » N'invente jamais.\n"
+    "4. Réponds en français, en 3 à 6 phrases, sans préambule."
+)
+
+# --- Tokenisation lexicale (BM25) -------------------------------------------------------------
+_STOPWORDS = set(
+    """a au aux avec ce ces cet cette d dans de des du elle en et est il ils je l la le les leur
+    leurs lui ma mais me meme mes moi mon ne nos notre nous on ou par pas pour qu que qui sa se ses
+    son sur ta te tes toi ton tu un une vos votre vous y ete etre avoir ont sont fait faire plus
+    tout tous toute toutes quel quelle quels quelles est-ce comment combien quand dont cela ca""".split()
+)
+_TOKEN_RE = re.compile(r"[a-z0-9]+")
+
+
+def tokenize(text: str) -> list[str]:
+    """Minuscules, accents retirés, mots vides retirés, pluriel simple ramené au singulier."""
+    text = unicodedata.normalize("NFKD", text.lower())
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    tokens = []
+    for tok in _TOKEN_RE.findall(text):
+        if tok in _STOPWORDS or len(tok) < 2:
+            continue
+        if len(tok) > 4 and tok.endswith(("s", "x")) and not tok.isdigit():
+            tok = tok[:-1]
+        tokens.append(tok)
+    return tokens
+
+
+class BM25Index:
+    """BM25 Okapi (k1 = 1.5, b = 0.75 ; idf de Lucene, toujours positif), vectorisé :
+    la matrice creuse documents × termes est pré-calculée, une requête = somme de quelques colonnes
+    (quelques millisecondes au lieu d'une boucle Python sur 6 815 documents)."""
+
+    def __init__(self, corpus: list[list[str]], k1: float = 1.5, b: float = 0.75) -> None:
+        from scipy.sparse import csc_matrix
+
+        self.vocab: dict[str, int] = {}
+        rows, cols, tfs = [], [], []
+        lengths = np.zeros(len(corpus), dtype=np.float32)
+        df: dict[int, int] = {}
+        for i, doc in enumerate(corpus):
+            lengths[i] = len(doc)
+            counts: dict[int, int] = {}
+            for tok in doc:
+                j = self.vocab.setdefault(tok, len(self.vocab))
+                counts[j] = counts.get(j, 0) + 1
+            for j, c in counts.items():
+                rows.append(i)
+                cols.append(j)
+                tfs.append(c)
+                df[j] = df.get(j, 0) + 1
+        n_docs = len(corpus)
+        avgdl = float(lengths.mean()) if n_docs else 0.0
+        idf = np.zeros(len(self.vocab), dtype=np.float32)
+        for j, d in df.items():
+            idf[j] = np.log((n_docs - d + 0.5) / (d + 0.5) + 1.0)
+        rows_a, cols_a = np.array(rows), np.array(cols)
+        tf = np.array(tfs, dtype=np.float32)
+        norm = k1 * (1 - b + b * lengths[rows_a] / max(avgdl, 1e-9))
+        weights = idf[cols_a] * tf * (k1 + 1) / (tf + norm)
+        self.matrix = csc_matrix((weights, (rows_a, cols_a)), shape=(n_docs, len(self.vocab)))
+        self.n_docs = n_docs
+
+    def scores(self, query_tokens: list[str]) -> np.ndarray:
+        ids = [self.vocab[t] for t in query_tokens if t in self.vocab]
+        if not ids:
+            return np.zeros(self.n_docs, dtype=np.float32)
+        return np.asarray(self.matrix[:, ids].sum(axis=1)).ravel()
+
+
+# --- Structures de résultat -------------------------------------------------------------------
+@dataclass
+class Hit:
+    chunk_id: str
+    doc_id: str
+    text: str
+    payload: dict[str, Any]
+    score_dense: float | None = None
+    rank_dense: int | None = None
+    score_bm25: float | None = None
+    rank_bm25: int | None = None
+    score_rrf: float | None = None
+    score_rerank: float | None = None
+
+    def short(self) -> dict[str, Any]:
+        return {k: v for k, v in asdict(self).items() if k not in ("text", "payload")} | {
+            "objet": self.payload.get("objet", "")[:120],
+            "acheteur": self.payload.get("acheteur", ""),
+            "url": self.payload.get("source_url", ""),
+        }
+
+
+@dataclass
+class RAGResult:
+    question: str
+    hits: list[Hit]
+    timings: dict[str, float] = field(default_factory=dict)
+    answer: str | None = None
+    usage: dict[str, int] = field(default_factory=dict)
+    mode: str = "hybrid_rerank"
+
+    @property
+    def contexts(self) -> list[str]:
+        return [h.text for h in self.hits]
+
+    def sla(self) -> dict[str, bool]:
+        return {k: self.timings[k] < v for k, v in SLA_MS.items() if k in self.timings}
+
+
+def _header(p: dict[str, Any]) -> str:
+    dep = ", ".join(p.get("departement") or []) or "?"
+    return (f"[Avis BOAMP {p.get('doc_id')} | {str(p.get('objet', ''))[:160]} | "
+            f"{str(p.get('acheteur', ''))[:80]} | dép. {dep} | {p.get('section', '')}]")
+
+
+def _payload_matches(p: dict[str, Any], flt: dict[str, Any] | None) -> bool:
+    if not flt:
+        return True
+    if flt.get("departement") and flt["departement"] not in (p.get("departement") or []):
+        return False
+    if flt.get("category") and p.get("category") != str(flt["category"]).upper():
+        return False
+    if flt.get("deadline_after_ts") is not None:
+        ts = p.get("date_limite_ts")
+        if ts is None or ts < flt["deadline_after_ts"]:
+            return False
+    return True
+
+
+# --- Moteur -----------------------------------------------------------------------------------
+class HybridRAGEngine:
+    """Retrieval hybride dense + BM25, fusion RRF, reranking Cross-Encoder, génération LLM."""
+
+    def __init__(self, settings: Settings | None = None, collection: str | None = None,
+                 reranker_model: str | None = None, llm_model: str | None = None,
+                 load_reranker: bool = True) -> None:
+        from qdrant_client import QdrantClient
+
+        self.settings = settings or get_settings()
+        self.collection = collection or self.settings.collection
+        self.client = QdrantClient(host=self.settings.qdrant_host, port=self.settings.qdrant_port,
+                                   timeout=30)
+        self.embedder = Embedder(self.settings.embedding_model, self.settings.embedding_device,
+                                 self.settings.query_prefix, self.settings.passage_prefix)
+        self.reranker_name = reranker_model or os.getenv("RERANKER_MODEL_NAME",
+                                                         "BAAI/bge-reranker-base")
+        self.reranker = None
+        if load_reranker:
+            from sentence_transformers import CrossEncoder
+
+            logger.info("Chargement du Cross-Encoder %s (max_length=%d)...", self.reranker_name,
+                        RERANK_MAX_LENGTH)
+            self.reranker = CrossEncoder(self.reranker_name, max_length=RERANK_MAX_LENGTH,
+                                         device=self.settings.embedding_device)
+        self.llm = llm_config()
+        self.llm_model = llm_model or self.llm["model"]
+        self._docs: list[dict[str, Any]] = []
+        self._bm25: BM25Index | None = None
+        self._pool = ThreadPoolExecutor(max_workers=2)
+        self._load_bm25()
+        self._warmup()
+
+    # ----- index lexical ----------------------------------------------------------------------
+    def _load_bm25(self) -> None:
+        """Construit (ou recharge depuis le cache) l'index BM25 à partir des chunks de Qdrant :
+        la même source que la recherche dense, donc les mêmes chunk_id des deux côtés."""
+        count = self.client.count(self.collection, exact=True).count
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        cache = CACHE_DIR / f"{self.collection}_{count}.pkl"
+        if cache.exists():
+            with cache.open("rb") as f:
+                self._docs, self._bm25 = pickle.load(f)
+            logger.info("Index BM25 rechargé du cache (%d chunks).", len(self._docs))
+            return
+        t0 = time.perf_counter()
+        docs, offset = [], None
+        while True:
+            points, offset = self.client.scroll(self.collection, limit=1000, offset=offset,
+                                                with_payload=True, with_vectors=False)
+            for pt in points:
+                p = dict(pt.payload or {})
+                docs.append({"chunk_id": p.get("chunk_id"), "doc_id": p.get("doc_id"),
+                             "text": f"{_header(p)}\n{p.get('content', '')}", "payload": p})
+            if offset is None:
+                break
+        self._docs = docs
+        self._bm25 = BM25Index([tokenize(d["text"]) for d in docs])
+        with cache.open("wb") as f:
+            pickle.dump((self._docs, self._bm25), f)
+        logger.info("Index BM25 construit : %d chunks, %d termes en %.1f s.", len(docs),
+                    len(self._bm25.vocab), time.perf_counter() - t0)
+
+    def _warmup(self) -> None:
+        self.embedder.encode_query("échauffement")
+        if self.reranker is not None:
+            self.reranker.predict([("échauffement", "texte")], show_progress_bar=False)
+
+    # ----- étapes du pipeline -----------------------------------------------------------------
+    def dense_search(self, query: str, limit: int = CANDIDATES,
+                     filters: dict[str, Any] | None = None) -> tuple[list[Hit], dict[str, float]]:
+        from qdrant_client.http import models as qm
+
+        from app.ingestion.qdrant_store import build_filter
+
+        t0 = time.perf_counter()
+        vector = self.embedder.encode_query(query)
+        t1 = time.perf_counter()
+        flt = filters or {}
+        res = self.client.search(
+            collection_name=self.collection, query_vector=vector, limit=limit, with_payload=True,
+            query_filter=build_filter(flt.get("departement"), flt.get("category"), None,
+                                      flt.get("deadline_after_ts")),
+            search_params=qm.SearchParams(hnsw_ef=128))
+        t2 = time.perf_counter()
+        hits = []
+        for rank, r in enumerate(res, 1):
+            p = dict(r.payload or {})
+            hits.append(Hit(p.get("chunk_id"), p.get("doc_id"), f"{_header(p)}\n{p.get('content', '')}",
+                            p, score_dense=float(r.score), rank_dense=rank))
+        return hits, {"encode": (t1 - t0) * 1000, "dense": (t2 - t1) * 1000}
+
+    def sparse_search(self, query: str, limit: int = CANDIDATES,
+                      filters: dict[str, Any] | None = None) -> tuple[list[Hit], dict[str, float]]:
+        t0 = time.perf_counter()
+        scores = self._bm25.scores(tokenize(query))
+        order = np.argsort(-scores)
+        hits: list[Hit] = []
+        for idx in order:
+            if scores[idx] <= 0 or len(hits) >= limit:
+                break
+            d = self._docs[idx]
+            if not _payload_matches(d["payload"], filters):
+                continue
+            hits.append(Hit(d["chunk_id"], d["doc_id"], d["text"], d["payload"],
+                            score_bm25=float(scores[idx]), rank_bm25=len(hits) + 1))
+        return hits, {"sparse": (time.perf_counter() - t0) * 1000}
+
+    @staticmethod
+    def reciprocal_rank_fusion(dense: list[Hit], sparse: list[Hit], k: int = RRF_K,
+                               top_n: int = CANDIDATES) -> tuple[list[Hit], dict[str, float]]:
+        """RRF : score(d) = Σ 1 / (k + rang). Fusionne des RANGS, donc insensible aux échelles
+        (cosinus ∈ [-1, 1] contre BM25 non borné)."""
+        t0 = time.perf_counter()
+        merged: dict[str, Hit] = {}
+        for lst in (dense, sparse):
+            for rank, h in enumerate(lst, 1):
+                cur = merged.get(h.chunk_id)
+                if cur is None:
+                    cur = merged[h.chunk_id] = Hit(h.chunk_id, h.doc_id, h.text, h.payload, score_rrf=0.0)
+                cur.score_rrf += 1.0 / (k + rank)
+                if h.score_dense is not None:
+                    cur.score_dense, cur.rank_dense = h.score_dense, h.rank_dense
+                if h.score_bm25 is not None:
+                    cur.score_bm25, cur.rank_bm25 = h.score_bm25, h.rank_bm25
+        fused = sorted(merged.values(), key=lambda h: h.score_rrf, reverse=True)[:top_n]
+        return fused, {"rrf": (time.perf_counter() - t0) * 1000}
+
+    def rerank(self, query: str, hits: list[Hit], top_k: int = TOP_K) -> tuple[list[Hit], dict[str, float]]:
+        t0 = time.perf_counter()
+        if self.reranker is None or not hits:
+            return hits[:top_k], {"rerank": 0.0}
+        scores = self.reranker.predict([(query, h.text) for h in hits], show_progress_bar=False,
+                                       batch_size=len(hits))
+        for h, s in zip(hits, scores, strict=True):
+            h.score_rerank = float(s)
+        ranked = sorted(hits, key=lambda h: h.score_rerank, reverse=True)[:top_k]
+        return ranked, {"rerank": (time.perf_counter() - t0) * 1000}
+
+    # ----- orchestration ----------------------------------------------------------------------
+    def retrieve(self, query: str, top_k: int = TOP_K, filters: dict[str, Any] | None = None,
+                 mode: str = "hybrid_rerank") -> RAGResult:
+        """mode : 'dense' (S2), 'hybrid' (dense + BM25 + RRF) ou 'hybrid_rerank' (S3, défaut)."""
+        t0 = time.perf_counter()
+        if mode == "dense":
+            hits, tm = self.dense_search(query, top_k, filters)
+            tm["retrieval_total"] = (time.perf_counter() - t0) * 1000
+            return RAGResult(query, hits, tm, mode=mode)
+        # Les deux voies tournent en parallèle (le dense attend Qdrant, BM25 calcule en local).
+        f_dense = self._pool.submit(self.dense_search, query, CANDIDATES, filters)
+        sparse, tm_s = self.sparse_search(query, CANDIDATES, filters)
+        dense, tm_d = f_dense.result()
+        fused, tm_f = self.reciprocal_rank_fusion(dense, sparse)
+        timings = tm_d | tm_s | tm_f
+        if mode == "hybrid":
+            hits = fused[:top_k]
+        else:
+            pool = fused[:RERANK_CANDIDATES]
+            hits, tm_r = self.rerank(query, pool, top_k)
+            # Si on demande plus de résultats que de candidats reclassés, on complète par l'ordre RRF.
+            hits += [h for h in fused[RERANK_CANDIDATES:] if h not in hits][: max(0, top_k - len(hits))]
+            timings |= tm_r
+        timings["retrieval_total"] = (time.perf_counter() - t0) * 1000
+        return RAGResult(query, hits, timings, mode=mode)
+
+    def build_messages(self, question: str, hits: list[Hit]) -> list[dict[str, str]]:
+        context = "\n\n".join(f"--- Extrait {i} ---\n{h.text}" for i, h in enumerate(hits, 1))
+        user = f"Contexte (extraits d'avis BOAMP) :\n{context}\n\nQuestion : {question}"
+        return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
+
+    def stream_generate(self, question: str, hits: list[Hit],
+                        timings: dict[str, float] | None = None,
+                        usage: dict[str, int] | None = None) -> Iterator[str]:
+        """Génère la réponse en streaming (SSE) ; mesure le Time-To-First-Token."""
+        import requests
+
+        key = self.llm["api_key"]
+        if not key or key.startswith("your_"):
+            raise RuntimeError(f"Clé API absente pour {self.llm['provider']} : complétez le fichier .env.")
+        body = {"model": self.llm_model, "messages": self.build_messages(question, hits),
+                "temperature": 0.1, "max_tokens": 400, "stream": True}
+        if self.llm["provider"] in ("ollama", "gemini"):
+            body["stream_options"] = {"include_usage": True}
+        effort = os.getenv("LLM_REASONING_EFFORT", "minimal" if self.llm["provider"] == "gemini" else "")
+        if effort:
+            body["reasoning_effort"] = effort  # réflexion minimale : premier token plus rapide
+        t0 = time.perf_counter()
+        for attempt in range(5):
+            resp = requests.post(f"{self.llm['base_url']}/chat/completions", json=body, stream=True,
+                                 timeout=300, headers={"Authorization": f"Bearer {key}"})
+            if resp.status_code == 400 and "reasoning_effort" in body:
+                body.pop("reasoning_effort")  # modèle sans réglage de réflexion : on réessaie sans
+                continue
+            if resp.status_code not in (429, 503):
+                break
+            time.sleep(2 ** attempt)  # quota dépassé ou service saturé : on réessaie en espaçant
+        resp.raise_for_status()
+        resp.encoding = "utf-8"  # le flux SSE n'annonce pas son encodage : sans cela, accents illisibles
+        first = True
+        for line in resp.iter_lines(decode_unicode=True):
+            if not line or not line.startswith("data: "):
+                continue
+            data = line[6:]
+            if data.strip() == "[DONE]":
+                break
+            chunk = json.loads(data)
+            if chunk.get("usage") and usage is not None:
+                usage.update({k: int(v) for k, v in chunk["usage"].items() if isinstance(v, int)})
+            delta = (chunk.get("choices") or [{}])[0].get("delta", {}).get("content")
+            if delta:
+                if first and timings is not None:
+                    timings["ttft"] = (time.perf_counter() - t0) * 1000
+                    first = False
+                yield delta
+        if timings is not None:
+            timings["generation"] = (time.perf_counter() - t0) * 1000
+
+    def answer(self, question: str, top_k: int = TOP_K, filters: dict[str, Any] | None = None,
+               mode: str = "hybrid_rerank") -> RAGResult:
+        result = self.retrieve(question, top_k, filters, mode)
+        usage: dict[str, int] = {}
+        result.answer = "".join(self.stream_generate(question, result.hits, result.timings, usage)).strip()
+        result.usage = usage
+        # « Latence avant affichage » = retrieval + premier token (ce que voit l'utilisateur).
+        result.timings["total"] = result.timings["retrieval_total"] + result.timings.get("ttft", 0.0)
+        return result
