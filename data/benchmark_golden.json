@@ -1,0 +1,97 @@
+{
+  "description": "Golden Dataset TenderScope (Séance 3) : 15 triplets question / réponse de référence / avis attendu, rédigés à partir du corpus de référence BOAMP (27/11 → 03/12/2026). Chaque réponse de référence ne contient que des faits présents dans l'avis.",
+  "corpus": "data/raw/boamp/boamp_avis_2026-11-27_2026-12-03.jsonl",
+  "validation": "Chaque triplet est relu par l'étudiant sur la page BOAMP de l'avis (champ url) puis passé à \"validated\": true.",
+  "triplets": [
+    {
+      "id": "G01", "type": "synonymie + géographie",
+      "question": "Quel acheteur public cherche un prestataire pour préparer et livrer des repas froids aux collèges de Meurthe-et-Moselle, et jusqu'à quand peut-on répondre ?",
+      "reference": "Le Conseil départemental de Meurthe-et-Moselle (54) cherche un prestataire pour la confection et la livraison de repas en liaison froide pour le Département et ses collèges, en groupement de commandes ; les lots 1, 2, 3, 5 et 7 sont réservés aux structures d'insertion. La date limite de réponse est le 7 janvier 2027 à 16h00 (avis 26-116304).",
+      "expected_doc_ids": ["26-116304"], "url": "https://www.boamp.fr/pages/avis/?q=idweb:26-116304", "validated": false
+    },
+    {
+      "id": "G02", "type": "chiffre précis",
+      "question": "Combien de badges télépéage le Département de l'Ain peut-il commander au maximum par période ?",
+      "reference": "Le Département de l'Ain peut commander au maximum 670 badges télépéage pour la période initiale et pour chaque période de reconduction, soit 2 680 badges au total ; le montant estimé est de 1 204 000 euros HT. La date limite est le 8 janvier 2027 à 12h00 (avis 26-116306).",
+      "expected_doc_ids": ["26-116306"], "url": "https://www.boamp.fr/pages/avis/?q=idweb:26-116306", "validated": false
+    },
+    {
+      "id": "G03", "type": "vocabulaire métier",
+      "question": "Quel département lance des études sur les chutes de blocs et les talus instables, et comment l'accord-cadre est-il exécuté ?",
+      "reference": "Le Département de l'Ardèche (07) lance des études de risques de chutes de blocs, de talus instables et de surveillance des équipements de protection. L'accord-cadre est exécuté par bons de commande et les prestations sont réglées par des prix unitaires ; date limite le 6 janvier 2027 à 12h00 (avis 26-116309).",
+      "expected_doc_ids": ["26-116309"], "url": "https://www.boamp.fr/pages/avis/?q=idweb:26-116309", "validated": false
+    },
+    {
+      "id": "G04", "type": "entité rare (référence interne)",
+      "question": "À quoi correspond la référence 27SRP03 et quelle est sa date limite ?",
+      "reference": "La référence 27SRP03 correspond à la réhabilitation du pont de Saint Just, un marché de travaux du Département de l'Ardèche (07) avec des tranches optionnelles et des prix révisables. La date limite est le 29 janvier 2027 à 12h00 (avis 26-116311).",
+      "expected_doc_ids": ["26-116311"], "url": "https://www.boamp.fr/pages/avis/?q=idweb:26-116311", "validated": false
+    },
+    {
+      "id": "G05", "type": "reformulation",
+      "question": "Le Conseil départemental du Gard cherche-t-il un garage pour entretenir ses poids lourds et ses engins de travaux publics ?",
+      "reference": "Oui. Le Conseil départemental du Gard (30) cherche des prestataires pour l'entretien et la réparation de sa flotte de véhicules, poids lourds, engins agricoles, engins de TP et matériels thermiques et électriques, via un accord-cadre multi-attributaires à bons de commande avec un montant annuel maximum. Date limite : 5 janvier 2027 à 16h00 (avis 26-116316).",
+      "expected_doc_ids": ["26-116316"], "url": "https://www.boamp.fr/pages/avis/?q=idweb:26-116316", "validated": false
+    },
+    {
+      "id": "G06", "type": "sigle technique",
+      "question": "Quelle ville veut faire passer la gestion technique centralisée de ses bâtiments communaux sur IP ?",
+      "reference": "La Ville d'Antibes (06) veut déployer le système de gestion technique centralisée de ses bâtiments communaux sur Internet Protocol, avec l'acquisition, l'installation et la mise en service d'équipements compatibles et la maintenance du système. C'est un appel d'offres ouvert ; date limite le 18 janvier 2027 à 14h00 (avis 26-116335).",
+      "expected_doc_ids": ["26-116335"], "url": "https://www.boamp.fr/pages/avis/?q=idweb:26-116335", "validated": false
+    },
+    {
+      "id": "G07", "type": "synonymie (échec S2)",
+      "question": "Je vends des luminaires pour l'éclairage des rues : y a-t-il un marché en Haute-Savoie ?",
+      "reference": "Oui. La Ville de Thonon-les-Bains (74) achète des lanternes (lot 1) et des accessoires (lot 2) pour l'éclairage public de la commune ; le critère d'attribution est le prix au regard du DQE. Date limite : 11 janvier 2027 à 12h00 (avis 26-116360).",
+      "expected_doc_ids": ["26-116360"], "url": "https://www.boamp.fr/pages/avis/?q=idweb:26-116360", "validated": false
+    },
+    {
+      "id": "G08", "type": "synonymie (échec S2)",
+      "question": "Une commune de Mayotte cherche-t-elle un prestataire de cantine pour ses écoles ?",
+      "reference": "Oui. La Ville de Bouéni (976) cherche un prestataire de restauration scolaire pour les écoles de la commune : préparation et livraison de repas en liaison froide, et fourniture et livraison de collations. Date limite : 24 décembre 2026 à 12h00, heure locale (avis 26-116385).",
+      "expected_doc_ids": ["26-116385"], "url": "https://www.boamp.fr/pages/avis/?q=idweb:26-116385", "validated": false
+    },
+    {
+      "id": "G09", "type": "détail des lots (échec S2)",
+      "question": "Combien de lots compte le marché de nettoyage de locaux de la Communauté d'agglomération du Grand Dax ?",
+      "reference": "Le marché de nettoyage de locaux du Grand Dax (40) compte trois lots géographiques à Dax : lot 1, le bâtiment du Siège (1 367 m²) ; lot 2, le bâtiment du service Aménagement (348 m²) ; lot 3, le Centre Technique Opérationnel du service public de l'eau (587 m²). Date limite : 11 janvier 2027 à 12h00 (avis 26-116468).",
+      "expected_doc_ids": ["26-116468"], "url": "https://www.boamp.fr/pages/avis/?q=idweb:26-116468", "validated": false
+    },
+    {
+      "id": "G10", "type": "acheteur + géographie",
+      "question": "Qui recherche un service de transport et de stockage de fonds et de valeurs en Île-de-France ?",
+      "reference": "La Direction générale des douanes et droits indirects (DGDDI), via son bureau des achats, recherche un service de transport et de stockage de fonds et de valeurs, dans un accord-cadre composé de 3 lots. La date limite a été reportée au 7 décembre 2026 à 12h00 (avis 26-116503).",
+      "expected_doc_ids": ["26-116503"], "url": "https://www.boamp.fr/pages/avis/?q=idweb:26-116503", "validated": false
+    },
+    {
+      "id": "G11", "type": "chiffre précis",
+      "question": "Quelle surface de bureaux la CCI des Landes fait-elle nettoyer à Mont-de-Marsan et à Dax ?",
+      "reference": "La CCI des Landes fait nettoyer 2 216 m² de bureaux à Mont-de-Marsan et 852 m² à Dax ; une visite du site est obligatoire. Date limite : 4 janvier 2027 à 17h00 (avis 26-115433).",
+      "expected_doc_ids": ["26-115433"], "url": "https://www.boamp.fr/pages/avis/?q=idweb:26-115433", "validated": false
+    },
+    {
+      "id": "G12", "type": "entité rare (nom propre)",
+      "question": "Où se trouve le pont Bailey à réparer et qui est l'acheteur ?",
+      "reference": "Le pont Bailey à réparer se trouve à Marcq-en-Barœul ; l'acheteur est la Métropole européenne de Lille (59). C'est un marché de travaux dont la date limite est le 12 janvier 2027 à 12h00 (avis 26-115727).",
+      "expected_doc_ids": ["26-115727"], "url": "https://www.boamp.fr/pages/avis/?q=idweb:26-115727", "validated": false
+    },
+    {
+      "id": "G13", "type": "entité rare (nom propre)",
+      "question": "Quel ouvrage Eau17 veut-il réhabiliter à Pons ?",
+      "reference": "Eau17 (17) veut réhabiliter le réservoir sur tour des Trois Ormeaux sur la commune de Pons ; c'est un marché de travaux dont la date limite est le 29 janvier 2027 à 12h00 (avis 26-116901).",
+      "expected_doc_ids": ["26-116901"], "url": "https://www.boamp.fr/pages/avis/?q=idweb:26-116901", "validated": false
+    },
+    {
+      "id": "G14", "type": "acheteur précis",
+      "question": "Quel type de prestation Les Eaux de Mayotte recherchent-elles pour leur siège ?",
+      "reference": "Les Eaux de Mayotte (976) recherchent le nettoyage et l'entretien en ménage courant des locaux de leur siège et de leurs archives, ainsi que la fourniture de consommables. Date limite : 7 janvier 2027 à 12h00 (avis 26-117168).",
+      "expected_doc_ids": ["26-117168"], "url": "https://www.boamp.fr/pages/avis/?q=idweb:26-117168", "validated": false
+    },
+    {
+      "id": "G15", "type": "géographie implicite",
+      "question": "Quelle ville du Pays basque commande des repas en liaison froide pour ses restaurants scolaires et ses accueils de loisirs ?",
+      "reference": "La Ville d'Hendaye (64), avec le syndicat intercommunal des écoles des Joncaux et de Béhobie, commande la fourniture et la livraison de repas en liaison froide pour ses restaurants scolaires et ses accueils de loisirs périscolaires et extrascolaires. Les critères incluent la qualité des repas, la variété des menus et l'équilibre alimentaire ; date limite le 4 janvier 2027 à 17h00 (avis 26-115577).",
+      "expected_doc_ids": ["26-115577"], "url": "https://www.boamp.fr/pages/avis/?q=idweb:26-115577", "validated": false
+    }
+  ]
+}
