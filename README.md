@@ -3,7 +3,7 @@
 **Copilote RAG hybride de veille et d'analyse des marchés publics pour PME**
 *Projet Fédérateur d'Ingénierie IA, Big Data & BI — M2 AI-BD_BI*
 
-![Python](https://img.shields.io/badge/python-3.11+-blue) ![Qdrant](https://img.shields.io/badge/Qdrant-v1.9-red) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-336791) ![Licence données](https://img.shields.io/badge/données-Licence%20Ouverte%20BOAMP-green)
+![CI](https://github.com/amineibenayada/tenderscope/actions/workflows/ci.yml/badge.svg) ![Python](https://img.shields.io/badge/python-3.11+-blue) ![Qdrant](https://img.shields.io/badge/Qdrant-v1.9-red) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-336791) ![Licence données](https://img.shields.io/badge/données-Licence%20Ouverte%20BOAMP-green)
 
 ---
 
@@ -52,12 +52,12 @@ flowchart LR
 | Embeddings | `intfloat/multilingual-e5-small` (dev, 384 d) → `BAAI/bge-m3` (cible, 1024 d) | ✅ S2 |
 | Vector DB | Qdrant v1.9, HNSW m=16 / ef=100, Cosine, index de payload | ✅ S2 |
 | SQL | PostgreSQL 16 (asyncpg) : métadonnées + journal MLOps | ✅ S2 |
-| Retrieval hybride | BM25 + RRF (k=60) + `BAAI/bge-reranker-base` | ⏳ S3 |
-| Évaluation | Ragas (Faithfulness, Answer Relevance, Context Recall) | ⏳ S3 |
-| API | FastAPI, Pydantic v2, SSE (`sse-starlette`) | ⏳ S4 |
-| UI | Next.js 14, TailwindCSS, `@microsoft/fetch-event-source` | ⏳ S5 |
-| Qualité | Pytest (27 tests), Ruff, mypy, GitHub Actions | 🔄 S6 |
-| Déploiement | Docker multi-stage non-root, Compose prod, Kubernetes | ⏳ S7 |
+| Retrieval hybride | BM25 + RRF (k=60) + `BAAI/bge-reranker-base` | ✅ S3 |
+| Évaluation | Ragas (Faithfulness, Answer Relevance, Context Recall) | ✅ S3 |
+| API | FastAPI, Pydantic v2, SSE (`sse-starlette`) | ✅ S4 |
+| UI | Next.js 14, TailwindCSS, `@microsoft/fetch-event-source` | ✅ S5 |
+| Qualité | Pytest (100 tests, couverture 90 %), Ruff, mypy, GitHub Actions | ✅ S6 |
+| Déploiement | Docker multi-stage non-root, Compose prod, Kubernetes | ✅ S7 |
 
 ## 3. Démarrage rapide
 
@@ -86,11 +86,96 @@ python scripts/search_test.py --query "maintenance du parc informatique" --depar
 
 Procédure complète pas à pas, Windows inclus : [`docs/GUIDE_DEMO.md`](docs/GUIDE_DEMO.md).
 
-## 4. Structure du dépôt
+## 4. API REST (Séance 4) : FastAPI async, Pydantic v2, streaming SSE
+
+```bash
+python -m uvicorn app.api.main:app --port 8000      # Windows : double-clic sur API_S4.cmd
+# Swagger : http://localhost:8000/docs  ·  OpenAPI : http://localhost:8000/openapi.json
+```
+
+| Méthode | Endpoint | Entrée | Sortie |
+|---|---|---|---|
+| GET | `/health` | — | `HealthCheckResponse` : état Qdrant, PostgreSQL, reranker |
+| GET | `/health/live`, `/health/ready` | — | sondes : processus vivant, dépendances prêtes (503 sinon) |
+| GET | `/api/v1/metrics` | — | latence et TTFT p50 / p95, tokens (500 dernières réponses) |
+| POST | `/api/v1/chat/stream` | `QueryRequest` | flux `text/event-stream` (voir ci-dessous) |
+| POST | `/api/v1/chat/sync` | `QueryRequest` | `QueryResponse` : réponse, citations, latences |
+| GET | `/api/v1/history` | `?limit=10&offset=0&session_id=` | `HistoryResponse` paginée |
+
+`QueryRequest` : `prompt` (3 à 2 000 caractères), `session_id`, `top_k` (1-20),
+`mode` (`dense` · `hybrid` · `hybrid_rerank`), `filters` (`departement`, `category`).
+Champ inconnu ou valeur hors bornes → **422** avec un JSON normalisé `{"error", "detail"}`
+(handlers globaux 422 / 500 / 503, jamais de stack trace renvoyée).
+
+**Format des événements SSE** (une ligne `data: {...}` par événement, schéma `StreamChunkDTO`) :
+
+```text
+data: {"type":"status","message":"Recherche hybride : Qdrant (dense) + BM25, fusion RRF…"}
+data: {"type":"sources","citations":[{"rank":1,"document_id":"26-116311","score":0.13,...}]}
+data: {"type":"token","content":"La référence 27SRP03 correspond…"}
+data: {"type":"done","session_id":"…","total_latency_ms":2547,"ttft_ms":2218,"usage":{...}}
+```
+
+```bash
+curl -N -X POST http://localhost:8000/api/v1/chat/stream \
+     -H "Content-Type: application/json" -d @docs/S4/requete.json
+```
+
+Choix d'architecture : modèles chargés une fois dans le `lifespan` ; calcul CPU du retrieval
+(E5, Cross-Encoder) dans `asyncio.to_thread` ; client LLM 100 % async (`httpx.AsyncClient`) ;
+persistance SQLAlchemy 2.0 + asyncpg en tâche de fond (`chat_sessions`, `chat_messages` avec les
+chunks cités, la latence, le TTFT et les tokens) ; arrêt de la génération si le client se
+déconnecte. Requêtes prêtes à l'emploi : [`api_tests.http`](api_tests.http).
+
+## 5. Interface web (Séance 5) : streaming, sources vérifiables, télémétrie
+
+```bash
+# Backend démarré sur le port 8000 (section 4), puis :
+cd frontend
+cp .env.local.example .env.local     # adresse de l'API
+npm install && npm run dev           # http://localhost:3000
+# Windows : double-clic sur INTERFACE_S5.cmd (démarre le backend et l'interface)
+```
+
+**Réponse en streaming, sources et mesures**
+![Réponse en streaming avec pastilles de source et télémétrie](docs/S5/capture_streaming.jpg)
+
+**Source Drawer : texte exact du chunk et score Cross-Encoder**
+![Volet latéral ouvert sur l'avis cité](docs/S5/capture_source_drawer.jpg)
+
+**Arrêt de la génération**
+![Génération interrompue sans erreur](docs/S5/capture_arret.jpg)
+
+Choix techniques (hook SSE, buffer, annulation, jauge de confiance) : [`docs/S5/architecture_frontend.md`](docs/S5/architecture_frontend.md).
+
+## 6. Qualité et production (Séances 6 et 7)
+
+```bash
+# Qualité (les mêmes commandes que la CI)
+pip install -r requirements-test.txt
+ruff check . && ruff format --check . && mypy app && pytest -v --cov
+
+# Production locale : base vectorielle, PostgreSQL, API et interface dans Docker
+docker compose -f docker-compose.prod.yml up --build -d
+docker compose -f docker-compose.prod.yml ps          # Windows : double-clic sur PRODUCTION_S7.cmd
+
+# Kubernetes (cluster avec ingress-nginx et metrics-server)
+kubectl apply -k k8s
+```
+
+Stratégie de test : [`docs/S6/strategie_tests.md`](docs/S6/strategie_tests.md) · Déploiement : [`docs/S7/deploiement.md`](docs/S7/deploiement.md).
+
+## 7. Structure du dépôt
 
 ```
 tenderscope/
-├── app/ingestion/          # Bibliothèque d'ingestion (réutilisée par l'API en S4)
+├── frontend/               # S5 : Next.js 14 (app/, components/, hooks/useChatStream.ts, lib/)
+├── app/api/                # S4 : application FastAPI (main.py), routes, handlers d'erreurs
+├── app/core/               # S4 : configuration (pydantic-settings), base async (SQLAlchemy + asyncpg)
+├── app/schemas/            # S4 : DTOs Pydantic v2 (QueryRequest, StreamChunkDTO, CitationDTO…)
+├── app/models/             # S4 : tables chat_sessions / chat_messages
+├── app/services/           # S3-S4 : moteur RAG hybride, client LLM async, orchestration du chat
+├── app/ingestion/          # S2 : bibliothèque d'ingestion
 │   ├── boamp.py            #   parsing des avis, extraction CPV, sections
 │   ├── chunking.py         #   chunking récursif structure/table-aware
 │   ├── normalize.py        #   normalisation texte (HTML, NBSP, NFC…)
@@ -107,15 +192,18 @@ tenderscope/
 │   └── prepare_s3.py       # préparation reranker + Ragas
 ├── data/raw/sample/        # 200 avis nettoyés des PII (le brut est ignoré par Git)
 ├── data/benchmark/         # questions de benchmark (vérité terrain)
-├── docs/S1/  docs/S2/      # cadrage, backlog, choix Vector DB, chunking, benchmark
+├── docs/S1/ … docs/S4/     # cadrage, chunking, évaluation RAG, traces de démo API
 ├── docs/pitch/             # supports oraux des flash-audits
 ├── infra/postgres/init.sql # schéma relationnel
-├── tests/                  # 27 tests unitaires (sans réseau, sans GPU)
+├── tests/                  # 100 tests (sans réseau, sans GPU) dont les endpoints de l'API
+├── api_tests.http          # requêtes prêtes à l'emploi (REST Client / JetBrains)
+├── k8s/                    # S7 : manifests Kubernetes (Ingress, HPA, NetworkPolicy)
+├── Dockerfile.backend  Dockerfile.frontend  docker-compose.prod.yml
 ├── docker-compose.yml  .env.example  Makefile  pyproject.toml
 └── .github/workflows/ci.yml
 ```
 
-## 5. Documentation projet
+## 8. Documentation projet
 
 **Correspondance exigences → fichiers, séance par séance : [`LIVRABLES.md`](LIVRABLES.md).**
 
@@ -127,9 +215,12 @@ tenderscope/
 | S1 | Choix argumenté de la base vectorielle | [`docs/S1/choix_base_vectorielle.md`](docs/S1/choix_base_vectorielle.md) |
 | S2 | Stratégie de chunking, payload, HNSW, mémoire | [`docs/S2/strategie_chunking.md`](docs/S2/strategie_chunking.md) |
 | S2 | Benchmark 256 vs 512 tokens (Recall@5) | [`docs/S2/benchmark_chunking.md`](docs/S2/benchmark_chunking.md) |
+| S5 | Architecture du frontend | [`docs/S5/architecture_frontend.md`](docs/S5/architecture_frontend.md) |
+| S6 | Stratégie de test et CI | [`docs/S6/strategie_tests.md`](docs/S6/strategie_tests.md) |
+| S7 | Déploiement Docker et Kubernetes | [`docs/S7/deploiement.md`](docs/S7/deploiement.md) |
 | S1-S2 | Pitchs des flash-audits | [`docs/pitch/`](docs/pitch/) |
 
-## 6. Matrice des responsabilités
+## 9. Matrice des responsabilités
 
 Projet réalisé individuellement : les trois rôles sont assumés par la même personne.
 
@@ -139,13 +230,13 @@ Projet réalisé individuellement : les trois rôles sont assumés par la même 
 | Lead Backend / MLOps | FastAPI, SSE, PostgreSQL, tracing Langfuse, tests, CI/CD | KHEBITI Abdelatif |
 | Lead Frontend / Infra | UI React, Source Drawer, Docker, Kubernetes | KHEBITI Abdelatif |
 
-## 7. Conventions
+## 10. Conventions
 
 - **Branches** : `main` (protégée, CI verte) ← `develop` ← `feat/<sujet>`, `fix/<sujet>`.
 - **Commits** : [Conventional Commits](https://www.conventionalcommits.org/fr/) (`feat(ingest): …`, `docs(s1): …`, `test(chunking): …`).
 - **Secrets** : uniquement dans `.env` (ignoré). Gabarit commenté dans `.env.example`.
 - **Anti-vibe-check** : toute amélioration est justifiée par un chiffre produit par un script (`reports/`, `docs/S2/benchmark_chunking.md`).
 
-## 8. Source des données
+## 11. Source des données
 
 Avis issus du **BOAMP** (Bulletin officiel des annonces des marchés publics), API Open Data de la **DILA**, réutilisés sous **Licence Ouverte (Etalab)**. Source : https://boamp-datadila.opendatasoft.com, date d'extraction indiquée dans les journaux de collecte. Les données personnelles de contact présentes dans les avis sont **masquées** avant toute indexation.

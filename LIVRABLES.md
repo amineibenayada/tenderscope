@@ -85,11 +85,59 @@ Mesures complémentaires : `docs/S3/benchmark_retrieval_s3.md` (dense contre hyb
 
 ---
 
-## Séances suivantes
-| Séance | Thème | Statut |
+## Séance 4 — Backend FastAPI async, Pydantic v2, streaming SSE
+
+| Exigence | Fichier | Statut |
 |---|---|---|
-| S3 | Retrieval hybride (BM25 + RRF), reranker, Ragas, Golden Dataset 15 triplets | ✅ (voir ci-dessus) |
-| S4 | FastAPI async, Pydantic v2, streaming SSE | ⏳ |
-| S5 | Interface Next.js, Source Drawer | ⏳ |
-| S6 | Tests Pytest mockés, CI/CD, couverture ≥ 80 % | ⏳ (33 tests déjà en place) |
-| S7 | Docker multi-stage, Kubernetes, soutenance | ⏳ |
+| Endpoints async, modèles chargés une fois (`lifespan`) | `app/api/main.py` · `app/api/routes.py` | ✅ |
+| DTOs Pydantic v2, erreur 422 normalisée | `app/schemas/chat.py` · `app/api/errors.py` | ✅ |
+| Streaming SSE et arrêt si le client se déconnecte | `app/services/chat_service.py` · `app/services/llm_client.py` | ✅ |
+| Historique PostgreSQL (SQLAlchemy 2.0 async) | `app/core/database.py` · `app/models/chat.py` | ✅ |
+| Requêtes de test et documentation de l'API | `api_tests.http` · `README.md` §4 | ✅ |
+
+---
+
+## Séance 5 — Frontend streaming, citations interactives, analytics
+
+| Critère du flash-audit | Fichier | Statut |
+|---|---|---|
+| Streaming SSE et bouton Stop (/5) | `frontend/hooks/useChatStream.ts` (`fetchEventSource`, `AbortController`, buffer `useRef`) | ✅ |
+| Citations et Source Drawer (/5) | `frontend/lib/citations.ts` · `components/AnswerText.tsx` · `components/SourceDrawer.tsx` | ✅ |
+| Télémétrie : TTFT, latence, jauge (/4) | `frontend/components/AnalyticsDashboard.tsx` · `components/MessageItem.tsx` | ✅ |
+| Architecture du code, TypeScript strict, erreurs réseau (/3) | `frontend/lib/types.ts` · `lib/api.ts` · `tsconfig.json` (`strict`) | ✅ |
+| Choix techniques (/3) | `docs/S5/architecture_frontend.md` | ✅ |
+
+| Livrable asynchrone (avant S6) | Fichier | Statut |
+|---|---|---|
+| 1. Application frontend sans avertissement TypeScript | `frontend/` | ✅ |
+| 2. Modèle de configuration documenté | `frontend/.env.local.example` | ✅ |
+| 3. Captures annotées dans le README | `README.md` §5 · `docs/S5/` | ✅ |
+
+---
+
+## Séance 6 — Assurance qualité, tests E2E et CI/CD
+
+| Critère du flash-audit | Fichier | Statut |
+|---|---|---|
+| Suite Pytest async et mocks (/5) | `tests/conftest.py` (`mock_qdrant_client`, `mock_cross_encoder`, `mock_llm`, `async_client`) · 100 tests | ✅ |
+| Test d'intégration SSE avec HTTPX et ASGITransport (/5) | `tests/test_api_endpoints.py` | ✅ |
+| Ruff, mypy, typage Pydantic v2 (/4) | `pyproject.toml` · `pytest.ini` | ✅ |
+| Pipeline GitHub Actions (/3) | `.github/workflows/ci.yml` | ✅ |
+| Stratégie de test (/3) | `docs/S6/strategie_tests.md` | ✅ |
+
+| Livrable asynchrone (avant S7) | Fichier | Statut |
+|---|---|---|
+| 1. Couverture ≥ 80 % | 90 % (`pytest --cov`), seuil bloquant dans `pyproject.toml` | ✅ |
+| 2. Workflow CI bloquant | `.github/workflows/ci.yml` | ✅ |
+| 3. Dockerfiles | `Dockerfile.backend` · `Dockerfile.frontend` | ✅ |
+
+---
+
+## Séance 7 — Conteneurisation, Kubernetes, soutenance
+
+| Critère de la grille du jury | Fichier | Statut |
+|---|---|---|
+| Image backend multi-stage < 350 Mo, UID 10001 | `Dockerfile.backend` (contrôlé par la CI) | ✅ |
+| Compose de production avec sondes de santé | `docker-compose.prod.yml` | ✅ |
+| Manifests Kubernetes (Ingress, Services, HPA) | `k8s/` (validés par kubeconform dans la CI) | ✅ |
+| Rapport final PDF et support de soutenance | | ⏳ |
