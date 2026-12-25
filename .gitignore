@@ -29,7 +29,7 @@ htmlcov/
 
 # --- Modèles & caches ---
 .cache/
-models/
+/models/
 *.bin
 *.safetensors
 
