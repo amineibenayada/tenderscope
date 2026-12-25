@@ -119,7 +119,7 @@ Mesures complémentaires : `docs/S3/benchmark_retrieval_s3.md` (dense contre hyb
 
 | Critère du flash-audit | Fichier | Statut |
 |---|---|---|
-| Suite Pytest async et mocks (/5) | `tests/conftest.py` (`mock_qdrant_client`, `mock_cross_encoder`, `mock_llm`, `async_client`) · 100 tests | ✅ |
+| Suite Pytest async et mocks (/5) | `tests/conftest.py` (`mock_qdrant_client`, `mock_cross_encoder`, `mock_llm`, `async_client`) · 101 tests | ✅ |
 | Test d'intégration SSE avec HTTPX et ASGITransport (/5) | `tests/test_api_endpoints.py` | ✅ |
 | Ruff, mypy, typage Pydantic v2 (/4) | `pyproject.toml` · `pytest.ini` | ✅ |
 | Pipeline GitHub Actions (/3) | `.github/workflows/ci.yml` | ✅ |
@@ -137,7 +137,8 @@ Mesures complémentaires : `docs/S3/benchmark_retrieval_s3.md` (dense contre hyb
 
 | Critère de la grille du jury | Fichier | Statut |
 |---|---|---|
-| Image backend multi-stage < 350 Mo, UID 10001 | `Dockerfile.backend` (contrôlé par la CI) | ✅ |
+| Image backend multi-stage < 350 Mo, UID 10001 | `Dockerfile.backend` : 335 Mo (contrôlé par la CI) | ✅ |
+| Latence du reranker < 150 ms | 135 ms avec ONNX int8 (`docs/S7/deploiement.md`) | ✅ |
 | Compose de production avec sondes de santé | `docker-compose.prod.yml` | ✅ |
 | Manifests Kubernetes (Ingress, Services, HPA) | `k8s/` (validés par kubeconform dans la CI) | ✅ |
 | Rapport final PDF et support de soutenance | | ⏳ |

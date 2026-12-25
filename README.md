@@ -56,7 +56,7 @@ flowchart LR
 | Évaluation | Ragas (Faithfulness, Answer Relevance, Context Recall) | ✅ S3 |
 | API | FastAPI, Pydantic v2, SSE (`sse-starlette`) | ✅ S4 |
 | UI | Next.js 14, TailwindCSS, `@microsoft/fetch-event-source` | ✅ S5 |
-| Qualité | Pytest (100 tests, couverture 90 %), Ruff, mypy, GitHub Actions | ✅ S6 |
+| Qualité | Pytest (101 tests, couverture 90 %), Ruff, mypy, GitHub Actions | ✅ S6 |
 | Déploiement | Docker multi-stage non-root, Compose prod, Kubernetes | ✅ S7 |
 
 ## 3. Démarrage rapide
@@ -195,7 +195,7 @@ tenderscope/
 ├── docs/S1/ … docs/S4/     # cadrage, chunking, évaluation RAG, traces de démo API
 ├── docs/pitch/             # supports oraux des flash-audits
 ├── infra/postgres/init.sql # schéma relationnel
-├── tests/                  # 100 tests (sans réseau, sans GPU) dont les endpoints de l'API
+├── tests/                  # 101 tests (sans réseau, sans GPU) dont les endpoints de l'API
 ├── api_tests.http          # requêtes prêtes à l'emploi (REST Client / JetBrains)
 ├── k8s/                    # S7 : manifests Kubernetes (Ingress, HPA, NetworkPolicy)
 ├── Dockerfile.backend  Dockerfile.frontend  docker-compose.prod.yml

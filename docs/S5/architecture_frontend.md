@@ -28,7 +28,7 @@ Next.js 14 (App Router), React 18, TypeScript strict, TailwindCSS, `@microsoft/f
 
 **`fetch-event-source` plutôt que `EventSource`.** L'API native du navigateur ne fait que des requêtes GET ; la question est envoyée en POST, avec un corps JSON validé par Pydantic. `openWhenHidden: true` évite que la requête soit relancée au changement d'onglet.
 
-**Buffer et rendus.** Les tokens s'accumulent dans une `useRef`, qui ne provoque aucun rendu. `requestAnimationFrame` en affiche une part à chaque image : le nombre de rendus ne dépend pas du nombre de tokens. `React.memo` sur `MessageItem` limite le rendu au message en cours.
+**Buffer et rendus.** Les tokens s'accumulent dans une `useRef`, qui ne provoque aucun rendu. `requestAnimationFrame` en affiche une part à chaque image : le nombre de rendus ne dépend pas du nombre de tokens. La part affichée dépend du temps écoulé et non du nombre d'images, car Chrome les espace dans une fenêtre masquée. `React.memo` sur `MessageItem` limite le rendu au message en cours.
 
 **Bouton Arrêter.** `AbortController.abort()` ferme la connexion. Côté serveur, `request.is_disconnected()` interrompt la génération : aucun token n'est consommé ensuite. La réponse partielle est conservée.
 
@@ -40,6 +40,6 @@ Next.js 14 (App Router), React 18, TypeScript strict, TailwindCSS, `@microsoft/f
 
 ## Limites connues
 
-- Le TTFT (environ 2 s) dépasse l'objectif de 800 ms : Cross-Encoder sur processeur et API Gemini gratuite. Le détail par étape est affiché dans le panneau Mesures.
+- Le TTFT dépasse l'objectif de 800 ms : l'API Gemini gratuite met à elle seule 1 à 4 s à répondre. Le Cross-Encoder, lui, est passé sous 150 ms dans la version Docker (`docs/S7/deploiement.md`). Le détail par étape est affiché dans le panneau Mesures.
 - Le score Cross-Encoder est faible sur les codes exacts (0,130 pour « 27SRP03 ») : il sert à classer, pas à donner une probabilité.
 - Chaque question est indépendante : le backend n'utilise pas les échanges précédents comme contexte.

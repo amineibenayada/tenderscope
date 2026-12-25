@@ -6,6 +6,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { API_URL, ApiError, buildBody, toApiError } from "@/lib/api";
 import type { AssistantMessage, Message, QueryOptions, StreamEvent } from "@/lib/types";
 
+/** Constante de temps de l'affichage : 95 % du texte en attente est visible après trois fois cette durée. */
+const REVEAL_MS = 120;
+
 interface ChatStream {
   messages: Message[];
   isStreaming: boolean;
@@ -19,7 +22,8 @@ interface ChatStream {
  *
  * - POST + SSE : `EventSource` natif ne sait faire que des GET, d'où fetch-event-source.
  * - Buffer : les tokens s'accumulent dans une ref (aucun rendu) et sont affichés une fois par image
- *   (requestAnimationFrame). Le nombre de rendus ne dépend donc pas du nombre de tokens.
+ *   (requestAnimationFrame). Le nombre de rendus ne dépend donc pas du nombre de tokens. La part
+ *   affichée dépend du temps écoulé, pas du nombre d'images : Chrome les espace dans une fenêtre masquée.
  * - Annulation : `stop()` déclenche l'AbortController, qui ferme la connexion TCP. Le backend le
  *   détecte (request.is_disconnected) et arrête la génération.
  */
@@ -65,6 +69,7 @@ export function useChatStream(): ChatStream {
       const id = crypto.randomUUID();
       const startedAt = performance.now();
       let ttftMs: number | null = null;
+      let lastFrame = 0;
       let ending: Partial<AssistantMessage> | null = null;
 
       setIsStreaming(true);
@@ -87,10 +92,15 @@ export function useChatStream(): ChatStream {
         frameRef.current = null;
         const pending = bufferRef.current;
         if (pending) {
-          const size = document.hidden ? pending.length : Math.max(3, Math.ceil(pending.length / 10));
+          const now = performance.now();
+          const elapsed = lastFrame ? now - lastFrame : 16;
+          lastFrame = now;
+          const share = document.hidden ? 1 : 1 - Math.exp(-elapsed / REVEAL_MS);
+          const size = Math.max(2, Math.ceil(pending.length * share));
           bufferRef.current = pending.slice(size);
           patch(id, (m) => ({ content: m.content + pending.slice(0, size), status: "streaming" }));
         }
+        if (!bufferRef.current) lastFrame = 0;
         if (bufferRef.current) schedule();
         else if (ending) finish(ending);
       };

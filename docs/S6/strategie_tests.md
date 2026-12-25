@@ -4,7 +4,7 @@
 
 | Mesure | Valeur | Cible |
 |---|---|---|
-| Tests | 100, tous réussis | 100 % |
+| Tests | 101, tous réussis | 100 % |
 | Durée de la suite | 1 à 3 s | < 3 s |
 | Couverture de `app/` | 90 % | ≥ 80 % |
 | Appels réseau, appels LLM payants | 0 | 0 |

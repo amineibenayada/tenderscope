@@ -19,6 +19,9 @@ x-backend-env: &backend-env
   ENVIRONMENT: production
   INFERENCE_BACKEND: onnx
   MODELS_DIR: /models
+  # Réglage mesuré (docs/S7/deploiement.md) : 135 ms de reranking, même Recall@5 que 10 x 128 tokens.
+  RERANK_CANDIDATES: "8"
+  RERANK_MAX_LENGTH: "96"
   QDRANT_HOST: qdrant
   QDRANT_REST_PORT: "6333"
   QDRANT_GRPC_PORT: "6334"
@@ -31,7 +34,7 @@ services:
     restart: unless-stopped
     ports: ["127.0.0.1:6333:6333"]        # tableau de bord, accessible depuis cette machine seulement
     volumes: ["qdrant_data:/qdrant/storage"]
-    networks: [data]
+    networks: [backend-net]
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333 && echo -e \"GET /healthz HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && grep -q \"200 OK\" <&3'"]
       interval: 10s
@@ -50,7 +53,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
-    networks: [data]                      # aucun port publié : joignable uniquement par le backend
+    networks: [backend-net]                      # aucun port publié : joignable uniquement par le backend
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-appuser} -d ${POSTGRES_DB:-tenderscope}"]
       interval: 10s
@@ -78,7 +81,7 @@ services:
     ports: ["127.0.0.1:8000:8000"]
     volumes: ["models_data:/models:ro"]
     tmpfs: ["/tmp", "/app/.cache:uid=10001,gid=10001"]
-    networks: [web, data]
+    networks: [web, backend-net]
     depends_on:
       qdrant: { condition: service_healthy }
       db: { condition: service_healthy }
@@ -103,7 +106,7 @@ services:
     env_file: [.env]
     environment: { <<: *backend-env, QDRANT_PREFER_GRPC: "true" }
     volumes: ["models_data:/models:ro", "./data:/app/data", "./reports:/app/reports"]
-    networks: [data]
+    networks: [backend-net]
     healthcheck: { disable: true }
     depends_on:
       qdrant: { condition: service_healthy }
@@ -112,7 +115,8 @@ services:
 
 networks:
   web:
-  data:
+  backend-net:                            # même réseau que docker-compose.yml : les deux fichiers cohabitent
+    driver: bridge
 
 volumes:
   qdrant_data:

@@ -107,3 +107,13 @@ def test_missing_onnx_model_gives_the_fix(tmp_path):
     pytest.importorskip("onnxruntime")
     with pytest.raises(FileNotFoundError, match="download_models"):
         load_embedder(Settings(inference_backend="onnx", models_dir=str(tmp_path)))
+
+
+def test_reranker_threads_are_capped_and_configurable(monkeypatch):
+    from app.services.onnx_models import reranker_threads
+
+    monkeypatch.delenv("ONNX_THREADS", raising=False)
+    monkeypatch.setattr("os.cpu_count", lambda: 14)
+    assert reranker_threads() == 6
+    monkeypatch.setenv("ONNX_THREADS", "2")
+    assert reranker_threads() == 2

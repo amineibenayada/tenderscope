@@ -17,6 +17,8 @@ data:
   MODELS_DIR: /models
   # Aligné sur la limite CPU du conteneur : ONNX Runtime verrait sinon tous les cœurs du nœud.
   ONNX_THREADS: "2"
+  RERANK_CANDIDATES: "8"
+  RERANK_MAX_LENGTH: "96"
   QDRANT_HOST: qdrant
   QDRANT_REST_PORT: "6333"
   QDRANT_GRPC_PORT: "6334"

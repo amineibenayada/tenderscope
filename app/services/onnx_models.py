@@ -19,17 +19,30 @@ import numpy as np
 MAX_TOKENS = 512
 
 
+def reranker_threads() -> int:
+    """Nombre de threads du reranker (ONNX_THREADS, sinon 6 au plus).
+
+    Mesuré sur un i7-13650HX (6 cœurs rapides, 8 cœurs économes) : 203 ms avec 6 threads, 515 ms en
+    utilisant tous les cœurs, car les cœurs rapides attendent alors les plus lents à chaque couche.
+    """
+    return int(os.getenv("ONNX_THREADS", "0")) or min(6, os.cpu_count() or 1)
+
+
 class _OnnxModel:
-    def __init__(self, folder: Path, max_length: int) -> None:
+    def __init__(self, folder: Path, max_length: int, threads: int, spin: bool) -> None:
         import onnxruntime as ort
         from tokenizers import Tokenizer
 
+        ort.set_default_logger_severity(3)  # erreurs seulement
         if not (folder / "model.onnx").exists():
             raise FileNotFoundError(
                 f"Modèle absent : {folder / 'model.onnx'}. Lancez python scripts/download_models.py."
             )
         options = ort.SessionOptions()
-        options.intra_op_num_threads = int(os.getenv("ONNX_THREADS", "0"))  # 0 : tous les cœurs physiques
+        options.intra_op_num_threads = threads
+        # Attente active : utile au reranker, nuisible à l'embedder, dont les threads occuperaient les
+        # cœurs pendant que le reranker calcule.
+        options.add_session_config_entry("session.intra_op.allow_spinning", "1" if spin else "0")
         self.session = ort.InferenceSession(
             str(folder / "model.onnx"), options, providers=["CPUExecutionProvider"]
         )
@@ -53,7 +66,7 @@ class OnnxEmbedder:
     """Bi-encoder E5 : moyenne des tokens (mean pooling), puis normalisation L2."""
 
     def __init__(self, models_dir: str, query_prefix: str, passage_prefix: str, batch_size: int = 32) -> None:
-        self.model = _OnnxModel(Path(models_dir) / "embedder", MAX_TOKENS)
+        self.model = _OnnxModel(Path(models_dir) / "embedder", MAX_TOKENS, threads=2, spin=False)
         self.query_prefix = query_prefix
         self.passage_prefix = passage_prefix
         self.batch_size = batch_size
@@ -88,7 +101,7 @@ class OnnxCrossEncoder:
     """Cross-Encoder : un logit par paire (question, passage), ramené dans [0, 1] par une sigmoïde."""
 
     def __init__(self, models_dir: str, max_length: int) -> None:
-        self.model = _OnnxModel(Path(models_dir) / "reranker", max_length)
+        self.model = _OnnxModel(Path(models_dir) / "reranker", max_length, reranker_threads(), spin=True)
 
     def predict(self, pairs: list[tuple[str, str]], **_: Any) -> np.ndarray:
         logits, _mask = self.model.run(list(pairs))

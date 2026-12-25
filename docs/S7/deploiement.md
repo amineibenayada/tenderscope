@@ -17,6 +17,25 @@ La grille impose une image backend de moins de 350 Mo. PyTorch dépasse à lui s
 
 La quantification modifie légèrement les scores : elle se valide sur le Golden Dataset, jamais au ressenti.
 
+### Mesures (15 questions, i7-13650HX, sans GPU)
+
+| Moteur | Candidats × tokens | Recall@5 | Hit@1 | Reranking | Recherche complète |
+|---|---|---|---|---|---|
+| PyTorch (S3) | 10 × 128 | 87 % | 87 % | 484 ms | 507 ms |
+| ONNX int8, tous les cœurs | 10 × 128 | 87 % | 87 % | 1 104 ms | 1 162 ms |
+| ONNX int8, 6 threads | 10 × 128 | 87 % | 87 % | 235 ms | 256 ms |
+| ONNX int8, 6 threads | 10 × 96 | 87 % | 87 % | 152 ms | 172 ms |
+| **ONNX int8, 6 threads (retenu)** | **8 × 96** | **87 %** | **87 %** | **135 ms** | **155 ms** |
+| ONNX int8, 6 threads | 10 × 64 | 87 % | 87 % | 108 ms | 127 ms |
+
+Objectifs : reranking < 150 ms, recherche complète < 200 ms. Les deux sont tenus en moyenne ; le reranking atteint 199 ms au maximum.
+
+- **Threads.** Le processeur a 6 cœurs rapides et 8 cœurs économes. En les utilisant tous, les rapides attendent les lents à chaque couche du modèle, et les threads de l'embedder et du reranker se disputent les cœurs. Limiter le reranker à 6 threads et supprimer l'attente active de l'embedder divise le temps par 4,7.
+- **Pourquoi pas 10 × 64 ?** L'en-tête de chaque chunk (avis, objet, acheteur) occupe déjà une bonne partie des 64 tokens : le reranker ne lirait presque plus le contenu.
+- **Limite.** Sur 15 questions, une question vaut 7 points : ces résultats montrent l'absence de dégradation visible, pas une équivalence parfaite.
+
+Taille de l'image backend : 335 Mo décompressée (109 Mo à télécharger). `docker images` peut afficher environ 445 Mo : avec le stockage containerd de Docker Desktop, il additionne les deux.
+
 ```bash
 docker compose -f docker-compose.prod.yml run --rm --no-deps -v ./data:/app/data:ro backend python scripts/benchmark_onnx.py
 ```
