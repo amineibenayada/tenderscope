@@ -28,7 +28,7 @@ La quantification modifie légèrement les scores : elle se valide sur le Golden
 | **ONNX int8, 6 threads (retenu)** | **8 × 96** | **87 %** | **87 %** | **135 ms** | **155 ms** |
 | ONNX int8, 6 threads | 10 × 64 | 87 % | 87 % | 108 ms | 127 ms |
 
-Objectifs : reranking < 150 ms, recherche complète < 200 ms. Une seconde série, avec le PC plus chargé, donne 158 ms et 178 ms : le reranking est donc à la limite de son objectif (135 à 158 ms en moyenne, 225 ms au maximum), et la recherche complète tient le sien.
+Objectifs : reranking < 150 ms, recherche complète < 200 ms. Une seconde série, avec le PC plus chargé, donne 158 ms et 178 ms : le reranking est donc à la limite de son objectif (135 à 158 ms en moyenne, 225 ms au maximum), et la recherche complète tient le sien. Ces séries enchaînent les questions. Dans l'interface, sur deux questions isolées posées après une pause, le reranking a pris 402 et 224 ms.
 
 - **Threads.** Le processeur a 6 cœurs rapides et 8 cœurs économes. En les utilisant tous, les rapides attendent les lents à chaque couche du modèle, et les threads de l'embedder et du reranker se disputent les cœurs. Limiter le reranker à 6 threads et supprimer l'attente active de l'embedder divise le temps par 4,7.
 - **Pourquoi pas 10 × 64 ?** L'en-tête de chaque chunk (avis, objet, acheteur) occupe déjà une bonne partie des 64 tokens : le reranker ne lirait presque plus le contenu.
