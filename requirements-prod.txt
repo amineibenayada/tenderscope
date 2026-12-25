@@ -1,0 +1,14 @@
+# Dépendances de l'image Docker : ONNX Runtime à la place de PyTorch (image < 350 Mo).
+qdrant-client>=1.9,<1.10          # aligné sur le serveur qdrant/qdrant:v1.9.0
+onnxruntime>=1.20
+tokenizers>=0.20,<0.23            # la version 1.0 a changé d'interface
+numpy>=1.26,<2.1
+asyncpg>=0.29
+python-dotenv>=1.0
+fastapi>=0.115
+uvicorn>=0.30
+sse-starlette>=2.0
+sqlalchemy[asyncio]>=2.0.28
+pydantic>=2.7
+pydantic-settings>=2.3
+httpx>=0.27

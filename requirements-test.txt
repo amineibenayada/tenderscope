@@ -1,0 +1,9 @@
+# Tests et qualité (CI) : ni PyTorch, ni modèle téléchargé.
+-r requirements-prod.txt
+pytest>=8.0
+pytest-asyncio>=0.23
+pytest-cov>=5.0
+aiosqlite>=0.20                   # base SQLite async pour les tests de l'API
+onnx>=1.16                        # mini-modèles construits dans les tests
+ruff>=0.5
+mypy>=1.10

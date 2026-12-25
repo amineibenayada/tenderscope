@@ -8,8 +8,20 @@ from app.ingestion.payload import build_chunks
 FIXTURE = json.loads(
     (Path(__file__).parent / "fixtures" / "boamp_record_synthetique.json").read_text("utf-8")
 )
-REQUIRED = {"doc_id", "chunk_id", "source", "page", "page_number", "category", "content",
-            "departement", "date_limite_ts", "section", "embedding_model", "chunk_strategy"}
+REQUIRED = {
+    "doc_id",
+    "chunk_id",
+    "source",
+    "page",
+    "page_number",
+    "category",
+    "content",
+    "departement",
+    "date_limite_ts",
+    "section",
+    "embedding_model",
+    "chunk_strategy",
+}
 
 
 def test_payload_contains_required_metadata():
@@ -31,5 +43,4 @@ def test_point_ids_deterministic_and_unique():
 
 def test_chunk_ids_sequential():
     chunks = build_chunks(parse_record(FIXTURE), 128, 16)
-    assert [c.payload["chunk_id"] for c in chunks] == [
-        f"26-999001_c{i:03d}" for i in range(len(chunks))]
+    assert [c.payload["chunk_id"] for c in chunks] == [f"26-999001_c{i:03d}" for i in range(len(chunks))]

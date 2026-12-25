@@ -19,7 +19,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.ingestion.config import get_settings  # noqa: E402
-from app.ingestion.embeddings import Embedder  # noqa: E402
+from app.ingestion.embeddings import load_embedder  # noqa: E402
 from app.ingestion.normalize import normalize_departement  # noqa: E402
 from app.ingestion.qdrant_store import build_filter, sync_client  # noqa: E402
 
@@ -43,13 +43,10 @@ def main() -> None:
     collection = args.collection or settings.collection
     deadline_ts = None
     if args.deadline_after:
-        deadline_ts = datetime.fromisoformat(args.deadline_after).replace(
-            tzinfo=UTC).timestamp()
-    query_filter = build_filter(normalize_departement(args.departement), args.category,
-                                args.cpv, deadline_ts)
+        deadline_ts = datetime.fromisoformat(args.deadline_after).replace(tzinfo=UTC).timestamp()
+    query_filter = build_filter(normalize_departement(args.departement), args.category, args.cpv, deadline_ts)
 
-    embedder = Embedder(settings.embedding_model, settings.embedding_device,
-                        settings.query_prefix, settings.passage_prefix)
+    embedder = load_embedder(settings)
     client = sync_client(settings.qdrant_host, settings.qdrant_port)
 
     from qdrant_client.http import models as qm
@@ -69,32 +66,42 @@ def main() -> None:
     total = client.count(collection, exact=True).count
 
     if args.json:
-        print(json.dumps([{"score": h.score, **(h.payload or {})} for h in hits],
-                         ensure_ascii=False, indent=2))
+        print(
+            json.dumps([{"score": h.score, **(h.payload or {})} for h in hits], ensure_ascii=False, indent=2)
+        )
         return
 
-    filters = {k: v for k, v in {"departement": args.departement, "category": args.category,
-                                 "cpv": args.cpv, "deadline_after": args.deadline_after}.items()
-               if v}
+    filters = {
+        k: v
+        for k, v in {
+            "departement": args.departement,
+            "category": args.category,
+            "cpv": args.cpv,
+            "deadline_after": args.deadline_after,
+        }.items()
+        if v
+    }
     print("\n" + "=" * 88)
-    print(f" TENDERSCOPE — Retrieval dense Top-{args.top_k}  |  collection '{collection}' "
-          f"({total} chunks)")
+    print(f" TENDERSCOPE — Retrieval dense Top-{args.top_k}  |  collection '{collection}' ({total} chunks)")
     print(f" Question : « {args.query} »")
     print(f" Filtres  : {filters or 'aucun'}")
-    print(f" Latence  : encodage {1000 * (t1 - t0):.1f} ms | recherche HNSW "
-          f"{1000 * (t2 - t1):.1f} ms")
+    print(f" Latence  : encodage {1000 * (t1 - t0):.1f} ms | recherche HNSW {1000 * (t2 - t1):.1f} ms")
     print("=" * 88)
     if not hits:
         print(" Aucun résultat (filtres trop restrictifs ?)")
     for rank, hit in enumerate(hits, 1):
         p = hit.payload or {}
         extract = " ".join(str(p.get("content", "")).split())[:260]
-        print(f"\n[{rank}] Score cosinus : {hit.score:.4f} | Avis {p.get('doc_id')} | "
-              f"{p.get('chunk_id')} | section « {p.get('section')} »")
+        print(
+            f"\n[{rank}] Score cosinus : {hit.score:.4f} | Avis {p.get('doc_id')} | "
+            f"{p.get('chunk_id')} | section « {p.get('section')} »"
+        )
         print(f"    Objet    : {str(p.get('objet', ''))[:110]}")
-        print(f"    Acheteur : {str(p.get('acheteur', ''))[:60]} | dép. "
-              f"{', '.join(p.get('departement') or []) or '?'} | {p.get('category')} | "
-              f"limite : {p.get('date_limite') or 'n.c.'}")
+        print(
+            f"    Acheteur : {str(p.get('acheteur', ''))[:60]} | dép. "
+            f"{', '.join(p.get('departement') or []) or '?'} | {p.get('category')} | "
+            f"limite : {p.get('date_limite') or 'n.c.'}"
+        )
         print(f"    Source   : {p.get('source_url')}")
         print(f"    Extrait  : {extract}...")
     print("\n" + "=" * 88 + "\n")

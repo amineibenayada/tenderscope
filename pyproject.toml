@@ -1,21 +1,26 @@
 [project]
 name = "tenderscope"
-version = "0.2.0"
+version = "1.0.0"
 description = "Copilote RAG hybride de veille et d'analyse des marchés publics (BOAMP) pour PME"
 requires-python = ">=3.11"
 
 [tool.ruff]
 line-length = 110
 target-version = "py311"
+extend-exclude = ["scripts/diag_rerank.py", "scripts/check_quota.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "BLE"]
 
-[tool.pytest.ini_options]
-testpaths = ["tests"]
-pythonpath = ["."]
-asyncio_mode = "auto"
-
 [tool.mypy]
-python_version = "3.11"
 ignore_missing_imports = true
+check_untyped_defs = true
+warn_unused_ignores = false
+
+[tool.coverage.run]
+source = ["app"]
+
+[tool.coverage.report]
+fail_under = 80
+show_missing = true
+exclude_also = ["if TYPE_CHECKING:", "def .*: \\.\\.\\."]

@@ -23,10 +23,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 QUESTION = "Quelle collectivité recherche une entreprise de ménage pour ses bureaux ?"
-PERTINENT = ("Objet : Prestations de nettoyage de locaux. Entretien quotidien des bureaux et "
-             "des sanitaires des bâtiments communaux.")
-NON_PERTINENT = ("Objet : Réhabilitation du pont de Saint Just. Travaux de génie civil sur "
-                 "l'ouvrage d'art et reprise des maçonneries.")
+PERTINENT = (
+    "Objet : Prestations de nettoyage de locaux. Entretien quotidien des bureaux et "
+    "des sanitaires des bâtiments communaux."
+)
+NON_PERTINENT = (
+    "Objet : Réhabilitation du pont de Saint Just. Travaux de génie civil sur "
+    "l'ouvrage d'art et reprise des maçonneries."
+)
 
 
 def check_package(name: str) -> str:
@@ -69,7 +73,8 @@ def main() -> None:
     }
     (ROOT / "reports").mkdir(exist_ok=True)
     (ROOT / "reports" / "s3_preparation.json").write_text(
-        json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+        json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
 
     print("\n=== Préparation Séance 3 ===")
     for key, value in report.items():

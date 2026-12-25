@@ -83,8 +83,9 @@ def percentile(values: list[float], q: float) -> float:
     return ordered[k]
 
 
-async def index_chunks(client, embedder, collection: str, chunks: list[ChunkRecord],
-                       batch_size: int, concurrency: int) -> tuple[list[float], float]:
+async def index_chunks(
+    client, embedder, collection: str, chunks: list[ChunkRecord], batch_size: int, concurrency: int
+) -> tuple[list[float], float]:
     from qdrant_client.http import models as qm
 
     from app.ingestion.qdrant_store import upsert_batch
@@ -106,8 +107,10 @@ async def index_chunks(client, embedder, collection: str, chunks: list[ChunkReco
         # reste libre pour faire avancer les upserts réseau des lots précédents.
         vectors = await asyncio.to_thread(embedder.encode_passages, [c.text_to_embed for c in batch])
         encode_seconds += time.perf_counter() - t0
-        points = [qm.PointStruct(id=c.point_id, vector=v, payload=c.payload)
-                  for c, v in zip(batch, vectors, strict=True)]
+        points = [
+            qm.PointStruct(id=c.point_id, vector=v, payload=c.payload)
+            for c, v in zip(batch, vectors, strict=True)
+        ]
         task = asyncio.create_task(_upsert(points))
         pending.add(task)
         task.add_done_callback(pending.discard)
@@ -124,7 +127,7 @@ async def index_chunks(client, embedder, collection: str, chunks: list[ChunkReco
 async def run(args: argparse.Namespace) -> dict:
     from qdrant_client import AsyncQdrantClient
 
-    from app.ingestion.embeddings import Embedder
+    from app.ingestion.embeddings import load_embedder
     from app.ingestion.qdrant_store import delete_doc_points, ensure_collection
 
     settings = get_settings()
@@ -132,50 +135,72 @@ async def run(args: argparse.Namespace) -> dict:
     strategy = f"recursive_{args.chunk_size}_{args.chunk_overlap}"
     t_start = time.perf_counter()
 
-    input_path = Path(args.input) if args.input else (
-        ROOT / "data/raw/boamp" if (ROOT / "data/raw/boamp").exists() else ROOT / "data/raw/sample")
+    input_path = (
+        Path(args.input)
+        if args.input
+        else (ROOT / "data/raw/boamp" if (ROOT / "data/raw/boamp").exists() else ROOT / "data/raw/sample")
+    )
     logger.info("Source des données : %s", input_path)
     notices, read_stats = load_notices(input_path, args.limit)
     if not notices:
-        logger.warning("Aucun avis exploitable dans %s. Lancez d'abord scripts/fetch_boamp.py.",
-                       input_path)
+        logger.warning("Aucun avis exploitable dans %s. Lancez d'abord scripts/fetch_boamp.py.", input_path)
         return {}
 
     state_path = ROOT / "data" / "processed" / f"ingest_state_{collection}.json"
     state = {} if (args.recreate or args.full) else load_state(state_path)
     to_index = [n for n in notices if state.get(n.doc_id) != n.content_hash()]
     changed = [n.doc_id for n in to_index if n.doc_id in state]
-    logger.info("%d avis lus | %d nouveaux ou modifiés | %d inchangés (ignorés)",
-                len(notices), len(to_index), len(notices) - len(to_index))
+    logger.info(
+        "%d avis lus | %d nouveaux ou modifiés | %d inchangés (ignorés)",
+        len(notices),
+        len(to_index),
+        len(notices) - len(to_index),
+    )
     if not to_index:
         logger.info("Index déjà à jour : rien à ré-encoder (utilisez --full pour forcer).")
         return {}
 
-    embedder = Embedder(settings.embedding_model, settings.embedding_device,
-                        settings.query_prefix, settings.passage_prefix, args.batch_size)
+    embedder = load_embedder(settings)
     length_fn = embedder.token_len
     if args.chunk_size > embedder.max_seq_length:
-        logger.warning("chunk_size=%d > max_seq_length=%d du modèle : risque de troncature.",
-                       args.chunk_size, embedder.max_seq_length)
+        logger.warning(
+            "chunk_size=%d > max_seq_length=%d du modèle : risque de troncature.",
+            args.chunk_size,
+            embedder.max_seq_length,
+        )
 
     t_chunk = time.perf_counter()
     chunks: list[ChunkRecord] = []
     for notice in to_index:
-        chunks.extend(build_chunks(notice, args.chunk_size, args.chunk_overlap, length_fn,
-                                   strategy, settings.embedding_model))
+        chunks.extend(
+            build_chunks(
+                notice, args.chunk_size, args.chunk_overlap, length_fn, strategy, settings.embedding_model
+            )
+        )
     chunk_seconds = time.perf_counter() - t_chunk
     logger.info("%d chunks produits en %.1fs (stratégie %s)", len(chunks), chunk_seconds, strategy)
 
-    client = AsyncQdrantClient(host=settings.qdrant_host, port=settings.qdrant_port,
-                               grpc_port=settings.qdrant_grpc_port,
-                               prefer_grpc=settings.qdrant_prefer_grpc, timeout=60)
+    client = AsyncQdrantClient(
+        host=settings.qdrant_host,
+        port=settings.qdrant_port,
+        grpc_port=settings.qdrant_grpc_port,
+        prefer_grpc=settings.qdrant_prefer_grpc,
+        timeout=60,
+    )
     logger.info("Transport Qdrant : %s", "gRPC" if settings.qdrant_prefer_grpc else "REST")
     try:
-        await ensure_collection(client, collection, embedder.dim, settings.hnsw_m,
-                                settings.hnsw_ef_construct, recreate=args.recreate)
+        await ensure_collection(
+            client,
+            collection,
+            embedder.dim,
+            settings.hnsw_m,
+            settings.hnsw_ef_construct,
+            recreate=args.recreate,
+        )
         await delete_doc_points(client, collection, changed)
         latencies, encode_seconds = await index_chunks(
-            client, embedder, collection, chunks, args.batch_size, args.concurrency)
+            client, embedder, collection, chunks, args.batch_size, args.concurrency
+        )
         total_points = (await client.count(collection, exact=True)).count
     finally:
         await client.close()
@@ -221,8 +246,11 @@ async def run(args: argparse.Namespace) -> dict:
             await save_run(settings.database_url, report)
             logger.info("PostgreSQL : %d avis upsertés + journal d'exécution enregistré.", saved)
         except Exception as exc:  # noqa: BLE001 - Postgres n'est pas bloquant pour l'index
-            logger.warning("PostgreSQL indisponible (%s) : index vectoriel OK, métadonnées SQL "
-                           "non écrites. Utilisez --skip-postgres pour masquer ce message.", exc)
+            logger.warning(
+                "PostgreSQL indisponible (%s) : index vectoriel OK, métadonnées SQL "
+                "non écrites. Utilisez --skip-postgres pour masquer ce message.",
+                exc,
+            )
 
     reports_dir = ROOT / "reports"
     reports_dir.mkdir(exist_ok=True)
@@ -237,26 +265,38 @@ def print_summary(report: dict) -> None:
     print("\n" + "=" * 72)
     print(f" INGESTION TERMINÉE — collection '{report['collection']}'")
     print("=" * 72)
-    print(f" Avis lus / indexés / inchangés : {report['notices_read']} / "
-          f"{report['notices_indexed']} / {report['notices_skipped_unchanged']}")
-    print(f" Chunks indexés                 : {report['chunks_indexed']} "
-          f"({report['chunks_per_notice']} par avis, {report['tokens_per_chunk_mean']} tokens moy.)")
+    print(
+        f" Avis lus / indexés / inchangés : {report['notices_read']} / "
+        f"{report['notices_indexed']} / {report['notices_skipped_unchanged']}"
+    )
+    print(
+        f" Chunks indexés                 : {report['chunks_indexed']} "
+        f"({report['chunks_per_notice']} par avis, {report['tokens_per_chunk_mean']} tokens moy.)"
+    )
     print(f" Points dans Qdrant             : {report['points_in_collection']}")
-    print(f" Latence upsert / lot de {report['batch_size']}    : p50={report['upsert_ms_p50']} ms "
-          f"| p95={report['upsert_ms_p95']} ms | SLA <50 ms : "
-          f"{'OK' if report['sla_upsert_lt_50ms_per_batch'] else 'HORS SLA'}")
-    print(f" Débit global                   : {report['throughput_chunks_per_s']} chunks/s "
-          f"(durée {report['duration_s']} s)")
+    print(
+        f" Latence upsert / lot de {report['batch_size']}    : p50={report['upsert_ms_p50']} ms "
+        f"| p95={report['upsert_ms_p95']} ms | SLA <50 ms : "
+        f"{'OK' if report['sla_upsert_lt_50ms_per_batch'] else 'HORS SLA'}"
+    )
+    print(
+        f" Débit global                   : {report['throughput_chunks_per_s']} chunks/s "
+        f"(durée {report['duration_s']} s)"
+    )
     print("=" * 72 + "\n")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Ingestion asynchrone des avis BOAMP dans Qdrant")
-    parser.add_argument("--input", default=None,
-                        help="Fichier JSONL ou dossier (défaut : data/raw/boamp, sinon l'échantillon)")
+    parser.add_argument(
+        "--input",
+        default=None,
+        help="Fichier JSONL ou dossier (défaut : data/raw/boamp, sinon l'échantillon)",
+    )
     parser.add_argument("--collection", default=None, help="Défaut : QDRANT_COLLECTION_NAME")
-    parser.add_argument("--chunk-size", type=int, default=256,
-                        help="Taille max en tokens (256 retenu par le benchmark S2)")
+    parser.add_argument(
+        "--chunk-size", type=int, default=256, help="Taille max en tokens (256 retenu par le benchmark S2)"
+    )
     parser.add_argument("--chunk-overlap", type=int, default=32)
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--concurrency", type=int, default=2, help="Upserts simultanés")

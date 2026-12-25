@@ -50,8 +50,9 @@ def evaluate(client, embedder, collection: str, questions: list[dict], k: int) -
     for q in questions:
         vector = embedder.encode_query(q["question"])
         t0 = time.perf_counter()
-        hits = client.search(collection_name=collection, query_vector=vector, limit=k * 4,
-                             with_payload=["doc_id"])
+        hits = client.search(
+            collection_name=collection, query_vector=vector, limit=k * 4, with_payload=["doc_id"]
+        )
         latencies.append((time.perf_counter() - t0) * 1000)
         ranked = distinct_docs(hits, k)
         expected = set(q["expected_doc_ids"])
@@ -82,35 +83,44 @@ def to_markdown(results: list[dict], questions: list[dict], k: int, model: str) 
         "vérité terrain = n° d'avis BOAMP (`data/benchmark/questions_s2.json`)",
         f"- **Niveau d'évaluation :** avis distincts (dédoublonnage des chunks), top-{k}",
         "",
-        f"| Collection | Chunks | Recall@{k} | MRR@{k} | Hit@1 | Latence moy. (ms) | "
-        "Latence p95 (ms) |",
+        f"| Collection | Chunks | Recall@{k} | MRR@{k} | Hit@1 | Latence moy. (ms) | Latence p95 (ms) |",
         "|---|---|---|---|---|---|---|",
     ]
     for r in results:
-        lines.append(f"| `{r['collection']}` | {r['chunks']} | {r[f'recall@{k}']:.0%} | "
-                     f"{r[f'mrr@{k}']:.3f} | {r['hit@1']:.0%} | {r['latency_ms_mean']} | "
-                     f"{r['latency_ms_p95']} |")
-    lines += ["", "## Détail par question (rang de l'avis attendu, — = absent du top-5)", "",
-              "| ID | Question | " + " | ".join(r["collection"] for r in results) + " |",
-              "|---|---|" + "---|" * len(results)]
+        lines.append(
+            f"| `{r['collection']}` | {r['chunks']} | {r[f'recall@{k}']:.0%} | "
+            f"{r[f'mrr@{k}']:.3f} | {r['hit@1']:.0%} | {r['latency_ms_mean']} | "
+            f"{r['latency_ms_p95']} |"
+        )
+    lines += [
+        "",
+        "## Détail par question (rang de l'avis attendu, — = absent du top-5)",
+        "",
+        "| ID | Question | " + " | ".join(r["collection"] for r in results) + " |",
+        "|---|---|" + "---|" * len(results),
+    ]
     for i, q in enumerate(questions):
         ranks = [str(r["details"][i]["rank"] or "—") for r in results]
         lines.append(f"| {q['id']} | {q['question']} | " + " | ".join(ranks) + " |")
     best = max(results, key=lambda r: (r[f"recall@{k}"], r[f"mrr@{k}"]))
-    lines += ["", "## Conclusion", "",
-              f"Meilleure stratégie sur ce jeu : **`{best['collection']}`** "
-              f"(Recall@{k} = {best[f'recall@{k}']:.0%}, MRR@{k} = {best[f'mrr@{k}']:.3f}).",
-              "",
-              "> À compléter : interprétation (granularité vs dilution du contexte), limites "
-              "(10 questions = échantillon réduit, intervalle de confiance large) et décision "
-              "retenue pour la Séance 3.", ""]
+    lines += [
+        "",
+        "## Conclusion",
+        "",
+        f"Meilleure stratégie sur ce jeu : **`{best['collection']}`** "
+        f"(Recall@{k} = {best[f'recall@{k}']:.0%}, MRR@{k} = {best[f'mrr@{k}']:.3f}).",
+        "",
+        "> À compléter : interprétation (granularité vs dilution du contexte), limites "
+        "(10 questions = échantillon réduit, intervalle de confiance large) et décision "
+        "retenue pour la Séance 3.",
+        "",
+    ]
     return "\n".join(lines)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--collections", nargs="+",
-                        default=["tenderscope_c256", "tenderscope_c512"])
+    parser.add_argument("--collections", nargs="+", default=["tenderscope_c256", "tenderscope_c512"])
     parser.add_argument("--questions", default="data/benchmark/questions_s2.json")
     parser.add_argument("--k", type=int, default=5)
     args = parser.parse_args()
@@ -121,8 +131,9 @@ def main() -> None:
         sys.exit(f"Questions non rédigées : {empty}. Reformulez-les avant de lancer le benchmark.")
 
     settings = get_settings()
-    embedder = Embedder(settings.embedding_model, settings.embedding_device,
-                        settings.query_prefix, settings.passage_prefix)
+    embedder = Embedder(
+        settings.embedding_model, settings.embedding_device, settings.query_prefix, settings.passage_prefix
+    )
     client = sync_client(settings.qdrant_host, settings.qdrant_port)
     results = [evaluate(client, embedder, c, questions, args.k) for c in args.collections]
 
@@ -130,7 +141,8 @@ def main() -> None:
     (ROOT / "docs" / "S2" / "benchmark_chunking.md").write_text(md, encoding="utf-8")
     (ROOT / "reports").mkdir(exist_ok=True)
     (ROOT / "reports" / "benchmark_chunking.json").write_text(
-        json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8")
+        json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
     print(md)
 
 

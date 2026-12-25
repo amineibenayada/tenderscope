@@ -16,8 +16,12 @@ def test_tokenize_keeps_codes():
 
 
 def test_bm25_ranks_exact_term_first():
-    docs = ["fourniture de lanternes pour l'éclairage public", "nettoyage des bureaux",
-            "réhabilitation du pont de saint just 27SRP03", "travaux de voirie"]
+    docs = [
+        "fourniture de lanternes pour l'éclairage public",
+        "nettoyage des bureaux",
+        "réhabilitation du pont de saint just 27SRP03",
+        "travaux de voirie",
+    ]
     index = BM25Index([tokenize(d) for d in docs])
     scores = index.scores(tokenize("27SRP03"))
     assert scores.argmax() == 2

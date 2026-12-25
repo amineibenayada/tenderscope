@@ -48,15 +48,18 @@ def main() -> None:
         if len(picked) == args.n:
             break
 
-    draft = [{
-        "id": f"Q{i:02d}",
-        "question": "",
-        "a_reformuler_depuis_objet": n.objet,
-        "expected_doc_ids": [n.doc_id],
-        "category": n.category,
-        "departement": n.departements[:1],
-        "url": n.url,
-    } for i, n in enumerate(picked, 1)]
+    draft = [
+        {
+            "id": f"Q{i:02d}",
+            "question": "",
+            "a_reformuler_depuis_objet": n.objet,
+            "expected_doc_ids": [n.doc_id],
+            "category": n.category,
+            "departement": n.departements[:1],
+            "url": n.url,
+        }
+        for i, n in enumerate(picked, 1)
+    ]
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(draft, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"{len(draft)} questions brouillon écrites dans {out}.")

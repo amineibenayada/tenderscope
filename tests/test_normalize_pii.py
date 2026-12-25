@@ -40,11 +40,20 @@ def test_scrub_record_removes_contact_keys():
 
 def test_pii_key_matches_words_not_substrings():
     from app.ingestion.pii import is_pii_key
+
     # Bug réel évité : "datelimitereponse" contient "tel" mais n'est pas une PII.
     for key in ["datelimitereponse", "DATE_LIMITE_REPONSE", "hotel", "intitule", "telecom"]:
         assert not is_pii_key(key), key
-    for key in ["mel", "tel", "cbc:Telephone", "cbc:ElectronicMail", "cac:Contact", "nomContact",
-                "courriel", "cbc:Telefax"]:
+    for key in [
+        "mel",
+        "tel",
+        "cbc:Telephone",
+        "cbc:ElectronicMail",
+        "cac:Contact",
+        "nomContact",
+        "courriel",
+        "cbc:Telefax",
+    ]:
         assert is_pii_key(key), key
 
 

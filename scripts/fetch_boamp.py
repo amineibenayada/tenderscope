@@ -73,8 +73,12 @@ def fetch_day(session: requests.Session, day: date, nature: str, remaining: int)
     records: list[dict] = []
     offset = 0
     while len(records) < remaining:
-        params = {"where": build_where(day, nature), "order_by": "idweb",
-                  "limit": PAGE_SIZE, "offset": offset}
+        params = {
+            "where": build_where(day, nature),
+            "order_by": "idweb",
+            "limit": PAGE_SIZE,
+            "offset": offset,
+        }
         data = get_with_retry(session, params)
         batch = data.get("results") or []
         records.extend(batch)
@@ -101,15 +105,20 @@ def main() -> None:
     parser.add_argument("--from", dest="date_from", type=date.fromisoformat)
     parser.add_argument("--to", dest="date_to", type=date.fromisoformat)
     parser.add_argument("--days", type=int, default=7, help="N derniers jours (si --from absent)")
-    parser.add_argument("--nature", default="Avis de marché",
-                        help="Filtre nature_libelle ('' = toutes natures)")
+    parser.add_argument(
+        "--nature", default="Avis de marché", help="Filtre nature_libelle ('' = toutes natures)"
+    )
     parser.add_argument("--max", type=int, default=5000, help="Nombre maximum d'avis")
     parser.add_argument("--out", default="data/raw/boamp")
-    parser.add_argument("--sample", type=int, default=200,
-                        help="Taille de l'échantillon nettoyé versionné dans Git")
+    parser.add_argument(
+        "--sample", type=int, default=200, help="Taille de l'échantillon nettoyé versionné dans Git"
+    )
     parser.add_argument("--stats", action="store_true", help="Affiche la volumétrie et quitte")
-    parser.add_argument("--reference", action="store_true",
-                        help="Corpus de référence figé du benchmark : 2026-11-27 -> 2026-12-03")
+    parser.add_argument(
+        "--reference",
+        action="store_true",
+        help="Corpus de référence figé du benchmark : 2026-11-27 -> 2026-12-03",
+    )
     args = parser.parse_args()
 
     with requests.Session() as session:
@@ -120,8 +129,9 @@ def main() -> None:
             args.date_from, args.date_to = REFERENCE_FROM, REFERENCE_TO
         date_to = args.date_to or date.today()
         date_from = args.date_from or date_to - timedelta(days=args.days - 1)
-        logger.info("Collecte des avis du %s au %s (max %d, nature='%s')",
-                    date_from, date_to, args.max, args.nature)
+        logger.info(
+            "Collecte des avis du %s au %s (max %d, nature='%s')", date_from, date_to, args.max, args.nature
+        )
 
         records: list[dict] = []
         day = date_to
