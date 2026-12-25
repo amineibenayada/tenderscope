@@ -18,8 +18,22 @@ PHONE_RE = re.compile(r"(?<!\d)(?:\+33\s?|0033\s?|0)[1-9](?:[\s.\-]?\d{2}){4}(?!
 # sinon "datelimitereponse" (contient "tel") serait supprimé à tort -> bug observé
 # sur les vraies données BOAMP et corrigé ici.
 PII_TOKENS = {
-    "mel", "mail", "email", "courriel", "tel", "telephone", "telefax", "fax", "portable",
-    "contact", "contacts", "personne", "interlocuteur", "correspondant", "signataire", "prenom",
+    "mel",
+    "mail",
+    "email",
+    "courriel",
+    "tel",
+    "telephone",
+    "telefax",
+    "fax",
+    "portable",
+    "contact",
+    "contacts",
+    "personne",
+    "interlocuteur",
+    "correspondant",
+    "signataire",
+    "prenom",
 }
 _TOKEN_SPLIT_RE = re.compile(r"[^A-Za-z]+|(?<=[a-z])(?=[A-Z])")
 # Rétro-compatibilité : clés compactes fréquentes dans les formulaires nationaux.

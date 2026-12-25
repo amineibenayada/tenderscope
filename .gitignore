@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+!.env.local.example
 *.pem
 *.key
 secrets/
@@ -42,3 +43,5 @@ Thumbs.db
 node_modules/
 .next/
 dist/
+next-env.d.ts
+*.tsbuildinfo

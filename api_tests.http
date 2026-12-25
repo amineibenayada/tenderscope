@@ -1,0 +1,54 @@
+### TenderScope API — Séance 4
+### Utilisable avec l'extension REST Client (VS Code) ou JetBrains HTTP Client.
+@base = http://localhost:8000
+
+### 1. Santé de l'API (Qdrant, PostgreSQL, reranker)
+GET {{base}}/health
+
+### 2. Streaming SSE (status → sources → token… → done)
+POST {{base}}/api/v1/chat/stream
+Content-Type: application/json
+Accept: text/event-stream
+
+{
+  "prompt": "À quoi correspond la référence 27SRP03 et quelle est sa date limite ?",
+  "session_id": "demo-http"
+}
+
+### 3. Réponse complète (non streamée)
+POST {{base}}/api/v1/chat/sync
+Content-Type: application/json
+
+{
+  "prompt": "Je vends des luminaires pour l'éclairage public : y a-t-il un marché en Haute-Savoie ?",
+  "session_id": "demo-http",
+  "top_k": 5,
+  "filters": {"departement": "74"}
+}
+
+### 4. Comparaison : recherche dense seule (S2)
+POST {{base}}/api/v1/chat/sync
+Content-Type: application/json
+
+{
+  "prompt": "À quoi correspond la référence 27SRP03 ?",
+  "mode": "dense"
+}
+
+### 5. Rejet 422 : prompt trop court
+POST {{base}}/api/v1/chat/stream
+Content-Type: application/json
+
+{"prompt": "x"}
+
+### 6. Rejet 422 : champ inconnu (extra = forbid)
+POST {{base}}/api/v1/chat/sync
+Content-Type: application/json
+
+{"prompt": "question valide", "inconnu": true}
+
+### 7. Historique paginé
+GET {{base}}/api/v1/history?limit=10&offset=0
+
+### 8. Historique d'une session
+GET {{base}}/api/v1/history?session_id=demo-http

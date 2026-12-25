@@ -183,9 +183,14 @@ def extract_detail_sections(donnees: object) -> list[tuple[str, str]]:
         if any(_NOISE_KEY_RE.search(_strip_ns(p)) for p in path if p != "#text"):
             continue
         text = normalize_text(value)
-        if (len(text) < _MIN_LEAF_CHARS or len(text.split()) < _MIN_WORDS
-                or "http" in text or _ID_LIKE_RE.match(text)
-                or not re.search(r"[A-Za-zÀ-ÿ]{3}", text) or text in seen):
+        if (
+            len(text) < _MIN_LEAF_CHARS
+            or len(text.split()) < _MIN_WORDS
+            or "http" in text
+            or _ID_LIKE_RE.match(text)
+            or not re.search(r"[A-Za-zÀ-ÿ]{3}", text)
+            or text in seen
+        ):
             continue
         seen.add(text)
         grouped.setdefault(_rubric_for(path), []).append(scrub_text(text))
@@ -243,8 +248,7 @@ def parse_record(rec: dict) -> Notice | None:
         return None
 
     donnees = _load_json_field(_get(rec, "donnees"))
-    deps = [d for d in (normalize_departement(x) for x in as_list(_get(rec, "code_departement")))
-            if d]
+    deps = [d for d in (normalize_departement(x) for x in as_list(_get(rec, "code_departement"))) if d]
     notice = Notice(
         doc_id=idweb,
         objet=objet,
@@ -257,8 +261,11 @@ def parse_record(rec: dict) -> Notice | None:
         procedure=normalize_text(_get(rec, "procedure_libelle") or _get(rec, "type_procedure")),
         famille=normalize_text(_get(rec, "famille_libelle") or _get(rec, "famille")),
         date_parution=normalize_text(_get(rec, "dateparution")) or None,
-        date_limite=(deadline_from_gestion(_get(rec, "gestion"))
-                     or normalize_text(_get(rec, "datelimitereponse")) or None),
+        date_limite=(
+            deadline_from_gestion(_get(rec, "gestion"))
+            or normalize_text(_get(rec, "datelimitereponse"))
+            or None
+        ),
         url=normalize_text(_get(rec, "url_avis")) or BOAMP_URL.format(idweb=idweb),
         criteres=scrub_text(_criteres_to_text(_get(rec, "criteres"))),
     )

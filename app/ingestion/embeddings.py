@@ -1,4 +1,4 @@
-"""Encapsulation du modèle d'embeddings (bi-encoder sentence-transformers).
+"""Encapsulation du modèle d'embeddings (bi-encoder), avec PyTorch ou ONNX Runtime.
 
 - import paresseux : les tests unitaires n'ont pas besoin de torch ;
 - gestion des préfixes E5 ('query: ' / 'passage: ') ;
@@ -9,8 +9,32 @@
 from __future__ import annotations
 
 import logging
+from typing import TYPE_CHECKING, Protocol
+
+if TYPE_CHECKING:
+    from app.ingestion.config import Settings
 
 logger = logging.getLogger(__name__)
+
+
+class EmbedderProtocol(Protocol):
+    dim: int
+    max_seq_length: int
+
+    def token_len(self, text: str) -> int: ...
+    def encode_passages(self, texts: list[str]) -> list[list[float]]: ...
+    def encode_query(self, query: str) -> list[float]: ...
+
+
+def load_embedder(settings: Settings) -> EmbedderProtocol:
+    """INFERENCE_BACKEND=onnx en production (image légère), torch en développement."""
+    if settings.inference_backend == "onnx":
+        from app.services.onnx_models import OnnxEmbedder
+
+        return OnnxEmbedder(settings.models_dir, settings.query_prefix, settings.passage_prefix)
+    return Embedder(
+        settings.embedding_model, settings.embedding_device, settings.query_prefix, settings.passage_prefix
+    )
 
 
 class Embedder:

@@ -46,9 +46,22 @@ async def save_notices(database_url: str, notices: list[Notice]) -> int:
     conn = await asyncpg.connect(database_url)
     try:
         rows = [
-            (n.doc_id, n.objet, n.acheteur, n.departements, n.type_marche, n.descripteurs, n.cpv,
-             n.nature, n.procedure, n.famille, _to_dt(n.date_parution), _to_dt(n.date_limite),
-             n.url, n.content_hash())
+            (
+                n.doc_id,
+                n.objet,
+                n.acheteur,
+                n.departements,
+                n.type_marche,
+                n.descripteurs,
+                n.cpv,
+                n.nature,
+                n.procedure,
+                n.famille,
+                _to_dt(n.date_parution),
+                _to_dt(n.date_limite),
+                n.url,
+                n.content_hash(),
+            )
             for n in notices
         ]
         await conn.executemany(UPSERT_AVIS, rows)
@@ -65,8 +78,12 @@ async def save_run(database_url: str, report: dict) -> None:
         await conn.execute(
             "INSERT INTO ingestion_runs (collection, strategy, embedding_model, notices, chunks,"
             " duration_s, report) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb)",
-            report["collection"], report["chunk_strategy"], report["embedding_model"],
-            report["notices_indexed"], report["chunks_indexed"], report["duration_s"],
+            report["collection"],
+            report["chunk_strategy"],
+            report["embedding_model"],
+            report["notices_indexed"],
+            report["chunks_indexed"],
+            report["duration_s"],
             json.dumps(report, ensure_ascii=False),
         )
     finally:

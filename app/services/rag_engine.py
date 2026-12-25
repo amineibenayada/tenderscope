@@ -33,7 +33,7 @@ import pickle
 import re
 import time
 import unicodedata
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -42,7 +42,8 @@ from typing import Any
 import numpy as np
 
 from app.ingestion.config import Settings, get_settings
-from app.ingestion.embeddings import Embedder
+from app.ingestion.embeddings import load_embedder
+from app.services.reranker import load_reranker as build_reranker
 
 logger = logging.getLogger("tenderscope.rag")
 
@@ -58,7 +59,7 @@ TOP_K = 5
 RERANK_MAX_LENGTH = int(os.getenv("RERANK_MAX_LENGTH", "128"))
 # Fournisseurs LLM, via l'API compatible OpenAI : gemini (gratuit, sans carte bancaire, par défaut)
 # ou ollama (local, optionnel). Choix par LLM_PROVIDER dans .env.
-LLM_PROVIDERS = {
+LLM_PROVIDERS: dict[str, dict[str, str | None]] = {
     "gemini": {
         "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
         "model": "gemini-3.5-flash-lite",
@@ -68,18 +69,19 @@ LLM_PROVIDERS = {
 }
 
 
-def llm_config(provider: str | None = None) -> dict[str, str | None]:
+def llm_config(provider: str | None = None) -> dict[str, str]:
     """Fournisseur, URL, modèle et clé du LLM, lus dans .env (LLM_PROVIDER, LLM_MODEL_NAME)."""
-    name = (provider or os.getenv("LLM_PROVIDER", "gemini")).strip().lower()
+    name = (provider or os.getenv("LLM_PROVIDER") or "gemini").strip().lower()
     if name not in LLM_PROVIDERS:
         name = "gemini"
     cfg = LLM_PROVIDERS[name]
-    key = os.getenv(cfg["key_env"], "").strip() if cfg["key_env"] else "ollama"
-    base = os.getenv("OLLAMA_BASE_URL", cfg["base_url"]) if name == "ollama" else cfg["base_url"]
+    key_env = cfg["key_env"]
+    key = os.getenv(key_env, "").strip() if key_env else "ollama"
+    base = str(cfg["base_url"])
     return {
         "provider": name,
-        "base_url": base,
-        "model": os.getenv("LLM_MODEL_NAME", cfg["model"]),
+        "base_url": os.getenv("OLLAMA_BASE_URL", base) if name == "ollama" else base,
+        "model": os.getenv("LLM_MODEL_NAME") or str(cfg["model"]),
         "api_key": key,
     }
 
@@ -124,14 +126,14 @@ def tokenize(text: str) -> list[str]:
 
 class BM25Index:
     """BM25 Okapi (k1 = 1.5, b = 0.75 ; idf de Lucene, toujours positif), vectorisé :
-    la matrice creuse documents × termes est pré-calculée, une requête = somme de quelques colonnes
-    (quelques millisecondes au lieu d'une boucle Python sur 6 815 documents)."""
+    la matrice creuse documents × termes est pré-calculée par colonnes (une « posting list » par terme),
+    une requête = somme de quelques colonnes. NumPy suffit : pas de SciPy (100 Mo) dans l'image Docker."""
 
     def __init__(self, corpus: list[list[str]], k1: float = 1.5, b: float = 0.75) -> None:
-        from scipy.sparse import csc_matrix
-
         self.vocab: dict[str, int] = {}
-        rows, cols, tfs = [], [], []
+        rows: list[int] = []
+        cols: list[int] = []
+        tfs: list[int] = []
         lengths = np.zeros(len(corpus), dtype=np.float32)
         df: dict[int, int] = {}
         for i, doc in enumerate(corpus):
@@ -150,18 +152,25 @@ class BM25Index:
         idf = np.zeros(len(self.vocab), dtype=np.float32)
         for j, d in df.items():
             idf[j] = np.log((n_docs - d + 0.5) / (d + 0.5) + 1.0)
-        rows_a, cols_a = np.array(rows), np.array(cols)
+        rows_a, cols_a = np.array(rows, dtype=np.int32), np.array(cols, dtype=np.int32)
         tf = np.array(tfs, dtype=np.float32)
         norm = k1 * (1 - b + b * lengths[rows_a] / max(avgdl, 1e-9))
         weights = idf[cols_a] * tf * (k1 + 1) / (tf + norm)
-        self.matrix = csc_matrix((weights, (rows_a, cols_a)), shape=(n_docs, len(self.vocab)))
+        order = np.argsort(cols_a, kind="stable")  # regroupe les entrées par terme
+        self.doc_ids = rows_a[order]
+        self.weights = weights[order].astype(np.float32)
+        counts_per_term = np.bincount(cols_a, minlength=len(self.vocab))
+        self.offsets = np.concatenate(([0], np.cumsum(counts_per_term)))
         self.n_docs = n_docs
 
     def scores(self, query_tokens: list[str]) -> np.ndarray:
-        ids = [self.vocab[t] for t in query_tokens if t in self.vocab]
-        if not ids:
-            return np.zeros(self.n_docs, dtype=np.float32)
-        return np.asarray(self.matrix[:, ids].sum(axis=1)).ravel()
+        scores = np.zeros(self.n_docs, dtype=np.float32)
+        for tok in query_tokens:
+            j = self.vocab.get(tok)
+            if j is not None:
+                span = slice(self.offsets[j], self.offsets[j + 1])
+                scores[self.doc_ids[span]] += self.weights[span]  # un document au plus une fois par terme
+        return scores
 
 
 # --- Structures de résultat -------------------------------------------------------------------
@@ -194,6 +203,7 @@ class RAGResult:
     answer: str | None = None
     usage: dict[str, int] = field(default_factory=dict)
     mode: str = "hybrid_rerank"
+    degraded: bool = False  # Qdrant indisponible : réponse construite avec BM25 seul
 
     @property
     def contexts(self) -> list[str]:
@@ -242,23 +252,13 @@ class HybridRAGEngine:
         self.settings = settings or get_settings()
         self.collection = collection or self.settings.collection
         self.client = QdrantClient(host=self.settings.qdrant_host, port=self.settings.qdrant_port, timeout=30)
-        self.embedder = Embedder(
-            self.settings.embedding_model,
-            self.settings.embedding_device,
-            self.settings.query_prefix,
-            self.settings.passage_prefix,
+        self.embedder = load_embedder(self.settings)
+        self.reranker_name: str = (
+            reranker_model or os.getenv("RERANKER_MODEL_NAME") or "BAAI/bge-reranker-base"
         )
-        self.reranker_name = reranker_model or os.getenv("RERANKER_MODEL_NAME", "BAAI/bge-reranker-base")
-        self.reranker = None
+        self.reranker: Any = None
         if load_reranker:
-            from sentence_transformers import CrossEncoder
-
-            logger.info(
-                "Chargement du Cross-Encoder %s (max_length=%d)...", self.reranker_name, RERANK_MAX_LENGTH
-            )
-            self.reranker = CrossEncoder(
-                self.reranker_name, max_length=RERANK_MAX_LENGTH, device=self.settings.embedding_device
-            )
+            self.reranker = build_reranker(self.settings, self.reranker_name, RERANK_MAX_LENGTH)
         self.llm = llm_config()
         self.llm_model = llm_model or self.llm["model"]
         self._docs: list[dict[str, Any]] = []
@@ -273,14 +273,15 @@ class HybridRAGEngine:
         la même source que la recherche dense, donc les mêmes chunk_id des deux côtés."""
         count = self.client.count(self.collection, exact=True).count
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        cache = CACHE_DIR / f"{self.collection}_{count}.pkl"
+        cache = CACHE_DIR / f"v2_{self.collection}_{count}.pkl"
         if cache.exists():
             with cache.open("rb") as f:
                 self._docs, self._bm25 = pickle.load(f)
             logger.info("Index BM25 rechargé du cache (%d chunks).", len(self._docs))
             return
         t0 = time.perf_counter()
-        docs, offset = [], None
+        docs: list[dict[str, Any]] = []
+        offset: Any = None
         while True:
             points, offset = self.client.scroll(
                 self.collection, limit=1000, offset=offset, with_payload=True, with_vectors=False
@@ -289,8 +290,8 @@ class HybridRAGEngine:
                 p = dict(pt.payload or {})
                 docs.append(
                     {
-                        "chunk_id": p.get("chunk_id"),
-                        "doc_id": p.get("doc_id"),
+                        "chunk_id": str(p.get("chunk_id")),
+                        "doc_id": str(p.get("doc_id")),
                         "text": f"{_header(p)}\n{p.get('content', '')}",
                         "payload": p,
                     }
@@ -358,8 +359,8 @@ class HybridRAGEngine:
             p = dict(r.payload or {})
             hits.append(
                 Hit(
-                    p.get("chunk_id"),
-                    p.get("doc_id"),
+                    str(p.get("chunk_id")),
+                    str(p.get("doc_id")),
                     f"{_header(p)}\n{p.get('content', '')}",
                     p,
                     score_dense=float(r.score),
@@ -372,6 +373,8 @@ class HybridRAGEngine:
         self, query: str, limit: int = CANDIDATES, filters: dict[str, Any] | None = None
     ) -> tuple[list[Hit], dict[str, float]]:
         t0 = time.perf_counter()
+        if self._bm25 is None:
+            return [], {"sparse": 0.0}
         scores = self._bm25.scores(tokenize(query))
         order = np.argsort(-scores)
         hits: list[Hit] = []
@@ -406,12 +409,12 @@ class HybridRAGEngine:
                 cur = merged.get(h.chunk_id)
                 if cur is None:
                     cur = merged[h.chunk_id] = Hit(h.chunk_id, h.doc_id, h.text, h.payload, score_rrf=0.0)
-                cur.score_rrf += 1.0 / (k + rank)
+                cur.score_rrf = (cur.score_rrf or 0.0) + 1.0 / (k + rank)
                 if h.score_dense is not None:
                     cur.score_dense, cur.rank_dense = h.score_dense, h.rank_dense
                 if h.score_bm25 is not None:
                     cur.score_bm25, cur.rank_bm25 = h.score_bm25, h.rank_bm25
-        fused = sorted(merged.values(), key=lambda h: h.score_rrf, reverse=True)[:top_n]
+        fused = sorted(merged.values(), key=lambda h: h.score_rrf or 0.0, reverse=True)[:top_n]
         return fused, {"rrf": (time.perf_counter() - t0) * 1000}
 
     def rerank(self, query: str, hits: list[Hit], top_k: int = TOP_K) -> tuple[list[Hit], dict[str, float]]:
@@ -423,7 +426,7 @@ class HybridRAGEngine:
         )
         for h, s in zip(hits, scores, strict=True):
             h.score_rerank = float(s)
-        ranked = sorted(hits, key=lambda h: h.score_rerank, reverse=True)[:top_k]
+        ranked = sorted(hits, key=lambda h: h.score_rerank or 0.0, reverse=True)[:top_k]
         return ranked, {"rerank": (time.perf_counter() - t0) * 1000}
 
     # ----- orchestration ----------------------------------------------------------------------
@@ -448,7 +451,12 @@ class HybridRAGEngine:
         t_d = time.perf_counter()
         f_dense = self._pool.submit(self._qdrant_search, vector, CANDIDATES, filters)
         sparse, tm_s = self.sparse_search(query, CANDIDATES, filters)
-        dense = f_dense.result()
+        degraded = False
+        try:
+            dense = f_dense.result()
+        except Exception as exc:  # noqa: BLE001  (BM25 est en mémoire : on répond quand même)
+            logger.warning("Qdrant indisponible, repli sur BM25 seul : %s", exc)
+            dense, degraded = [], True
         tm_d = {"encode": (t_d - t_enc) * 1000, "dense": (time.perf_counter() - t_d) * 1000}
         fused, tm_f = self.reciprocal_rank_fusion(dense, sparse)
         timings = tm_d | tm_s | tm_f
@@ -467,8 +475,37 @@ class HybridRAGEngine:
                 synth = self._synthesis_chunk(hits[0].doc_id)
                 if synth and all(h.chunk_id != synth.chunk_id for h in hits):
                     hits.append(synth)
+        if not degraded:
+            self._fill_cosine(vector, hits)
         timings["retrieval_total"] = (time.perf_counter() - t0) * 1000
-        return RAGResult(query, hits, timings, mode=mode)
+        return RAGResult(query, hits, timings, mode=mode, degraded=degraded)
+
+    def _fill_cosine(self, vector: list[float], hits: list[Hit]) -> None:
+        """Similarité cosinus des passages trouvés par BM25 seul (score_dense absent), pour que la jauge
+        de l'interface (S5) porte sur TOUTES les sources. rank_dense reste vide : le classement
+        n'est pas modifié. Une erreur ici ne doit jamais bloquer la réponse."""
+        from qdrant_client.http import models as qm
+
+        missing = {h.chunk_id: h for h in hits if h.score_dense is None}
+        if not missing:
+            return
+        try:
+            res = self.client.search(
+                collection_name=self.collection,
+                query_vector=vector,
+                limit=len(missing),
+                with_payload=["chunk_id"],
+                query_filter=qm.Filter(
+                    must=[qm.FieldCondition(key="chunk_id", match=qm.MatchAny(any=list(missing)))]
+                ),
+                search_params=qm.SearchParams(exact=True),
+            )
+            for r in res:
+                hit = missing.get(str((r.payload or {}).get("chunk_id")))
+                if hit is not None:
+                    hit.score_dense = float(r.score)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Similarité cosinus indisponible : %s", exc)
 
     def build_messages(self, question: str, hits: list[Hit]) -> list[dict[str, str]]:
         context = "\n\n".join(f"--- Extrait {i} ---\n{h.text}" for i, h in enumerate(hits, 1))
@@ -488,7 +525,7 @@ class HybridRAGEngine:
         key = self.llm["api_key"]
         if not key or key.startswith("your_"):
             raise RuntimeError(f"Clé API absente pour {self.llm['provider']} : complétez le fichier .env.")
-        body = {
+        body: dict[str, Any] = {
             "model": self.llm_model,
             "messages": self.build_messages(question, hits),
             "temperature": 0.1,
@@ -522,9 +559,9 @@ class HybridRAGEngine:
                 break
             time.sleep(2**attempt)  # quota dépassé ou service saturé : on réessaie en espaçant
         resp.raise_for_status()
-        resp.encoding = "utf-8"  # le flux SSE n'annonce pas son encodage : sans cela, accents illisibles
         first = True
-        for line in resp.iter_lines(decode_unicode=True):
+        for raw in resp.iter_lines():
+            line = raw.decode("utf-8")
             if not line or not line.startswith("data: "):
                 continue
             data = line[6:]
@@ -541,6 +578,21 @@ class HybridRAGEngine:
                 yield delta
         if timings is not None:
             timings["generation"] = (time.perf_counter() - t0) * 1000
+
+    async def astream_generate(
+        self,
+        question: str,
+        hits: list[Hit],
+        timings: dict[str, float] | None = None,
+        usage: dict[str, int] | None = None,
+    ) -> AsyncIterator[str]:
+        """Version asynchrone (httpx.AsyncClient) utilisée par l'API FastAPI : aucun appel bloquant."""
+        from app.services.llm_client import astream_chat
+
+        async for token in astream_chat(
+            self.llm, self.llm_model, self.build_messages(question, hits), timings, usage
+        ):
+            yield token
 
     def answer(
         self,

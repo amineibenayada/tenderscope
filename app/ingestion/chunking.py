@@ -89,7 +89,7 @@ def _recursive_pieces(
             if length_fn(piece) <= chunk_size:
                 out.append(piece)
             else:
-                out.extend(_recursive_pieces(piece, chunk_size, length_fn, separators[i + 1:]))
+                out.extend(_recursive_pieces(piece, chunk_size, length_fn, separators[i + 1 :]))
         return out
     # Dernier recours : coupe dure proportionnelle (mot géant, URL, etc.).
     ratio = max(1, int(len(text) * chunk_size / max(1, length_fn(text))))

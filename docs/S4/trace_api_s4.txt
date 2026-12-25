@@ -1,0 +1,30 @@
+TenderScope - Séance 3 - trace de démonstration (19/12/2026 10:36)
+
+===== python -m pip install greenlet (10:36:42)
+Collecting greenlet
+  Downloading greenlet-3.5.6-cp311-cp311-win_amd64.whl.metadata (3.9 kB)
+Downloading greenlet-3.5.6-cp311-cp311-win_amd64.whl (323 kB)
+Installing collected packages: greenlet
+Successfully installed greenlet-3.5.6
+
+[notice] A new release of pip is available: 26.3 -> 26.3.1
+[notice] To update, run: C:\Users\lenovo\Documents\tenderscope\.venv\Scripts\python.exe -m pip install --upgrade pip
+(code 0) 10:36:47
+
+===== python scripts/test_api_s4.py (10:36:47)
+GET /health -> {'status': 'healthy', 'version': '0.4.0', 'services': {'qdrant': True, 'postgresql': True, 'reranker': True}, 'collection_points': 6815, 'llm': 'gemini:gemini-3.5-flash-lite', 'timestamp': '2026-12-19T09:37:11.780653Z'}
+POST prompt trop court -> 422 {'error': 'Requête invalide', 'detail': [{'champ': 'prompt', 'message': 'String should have at least 3 characters'}]}
+
+POST /api/v1/chat/stream (SSE) :
+   200 text/event-stream; charset=utf-8
+
+   [status] {'type': 'status', 'message': 'Recherche hybride : Qdrant (dense) + BM25, fusion RRF…'}
+
+   [status] {'type': 'status', 'message': 'Reranking Cross-Encoder terminé, génération Gemini…'}
+   [sources] ['26-116311', '26-116311', '26-116311', '26-114906', '26-114715']
+La référence 27SRP03 correspond à l'objet « Réhabilitation du pont de Saint Just » pour le Département de l'Ardèche [Avis BOAMP 26-116311]. La date limite de réponse pour ce marché de travaux est fixée au 29 janvier 2027 à 12h00 [Avis BOAMP 26-116311].
+   [done] {'type': 'done', 'session_id': 'demo-s4', 'total_latency_ms': 2547.0, 'ttft_ms': 2218.1, 'timings_ms': {'encode': 35.9, 'dense': 14.2, 'sparse': 5.6, 'rrf': 0.1, 'rerank': 1125.0, 'retrieval_total': 1176.9, 'ttft': 1036.5, 'generation': 1365.0}, 'usage': {'completion_tokens': 92, 'prompt_tokens': 1121, 'total_tokens': 1213}}
+
+GET /api/v1/history -> {"total": 2, "limit": 2, "offset": 0, "items": [{"id": "f64b98a5-e255-401b-a0cf-fac6c280e4be", "session_id": "demo-s4", "role": "assistant", "content": "La référence 27SRP03 correspond à l'objet « Réhabilitation du pont de Saint Just » pour le Département de l'Ardèche [Avis BOAMP 26-116311]. La date limite de réponse pour ce marché de travaux est fixée au 29 janvier 2027 à 12h00 [Avis BOAMP 26-116311].", "latency_ms": 2547.0, "citations_data": [{"rank": 1, "chunk_id": "26-116311_c001", "document_id": "26-116311", "score": 0.1299, "objet": "27SRP03 - Réhabilitation du pont de Saint Just", "ache
+(code 0) 10:37:18
+FIN

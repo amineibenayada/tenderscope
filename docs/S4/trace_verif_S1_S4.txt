@@ -1,0 +1,118 @@
+TenderScope - Séance 3 - trace de démonstration (25/12/2026 20:06)
+
+===== python -m pip install -q aiosqlite pydantic-settings (20:06:11)
+
+[notice] A new release of pip is available: 26.3 -> 26.3.1
+[notice] To update, run: C:\Users\lenovo\Documents\tenderscope\.venv\Scripts\python.exe -m pip install --upgrade pip
+(code 0) 20:06:12
+
+===== python -m pytest -q (20:06:12)
+..................................................sss................... [ 72%]
+............................                                             [100%]
+97 passed, 3 skipped in 1.20s
+(code 0) 20:06:16
+
+===== python scripts/search_test.py -q maintenance du parc informatique -d 75 -k 3 (20:06:16)
+
+========================================================================================
+ TENDERSCOPE — Retrieval dense Top-3  |  collection 'tenderscope_avis' (6815 chunks)
+ Question : « maintenance du parc informatique »
+ Filtres  : {'departement': '75'}
+ Latence  : encodage 38.4 ms | recherche HNSW 9.0 ms
+========================================================================================
+
+[1] Score cosinus : 0.8697 | Avis 26-117313 | 26-117313_c000 | section « Fiche synthèse »
+    Objet    : Maintenance du logiciel OASIS
+    Acheteur : CNSMDP | dép. 75 | SERVICES | limite : 2027-01-05T12:00:00.000
+    Source   : https://www.boamp.fr/pages/avis/?q=idweb:26-117313
+    Extrait  : Objet : Maintenance du logiciel OASIS Acheteur public : CNSMDP Département(s) : 75 Type de marché : SERVICES Descripteurs : Informatique (maintenance serveurs et réseaux), Logiciel Procédure : Procédure Ouverte Nature de l'avis : Avis de marché Date de parutio...
+
+[2] Score cosinus : 0.8621 | Avis 26-115710 | 26-115710_c000 | section « Fiche synthèse »
+    Objet    : Maintenance préventive, corrective et curative, ainsi que travaux d'adaptation et d'extension des systèmes de 
+    Acheteur : EPSCP / Ecole Polytechnique | dép. 91, 75 | SERVICES | limite : 2027-01-13T15:00:00.000+01:00
+    Source   : https://www.boamp.fr/pages/avis/?q=idweb:26-115710
+    Extrait  : Objet : Maintenance préventive, corrective et curative, ainsi que travaux d'adaptation et d'extension des systèmes de contrôle d'accès, d'interphonie et de vidéosurveillance de l'École polytechnique. Acheteur public : EPSCP / Ecole Polytechnique Département(s)...
+
+[3] Score cosinus : 0.8601 | Avis 26-115604 | 26-115604_c002 | section « Détails de l'avis »
+    Objet    : Maintenance et projets d'Évolution de l'application FORPREV
+    Acheteur : INRS CENTRE DE PARIS | dép. 75 | SERVICES | limite : 2027-01-11T12:00:00+01:00
+    Source   : https://www.boamp.fr/pages/avis/?q=idweb:26-115604
+    Extrait  : Le présent accord-cadre, a pour objet la délivrance de prestations de services informatiques et la fourniture de codes logiciels relatifs à l'application FORPREV de l'INRS afin de permettre : • le maintien en conditions opérationnelles de bon fonctionnement de...
+
+========================================================================================
+
+(code 0) 20:06:24
+
+===== python scripts/demo_s3.py -q À quoi correspond la référence 27SRP03 et quelle est sa date limite ? (20:06:24)
+
+====================================================================================================
+ Question : « À quoi correspond la référence 27SRP03 et quelle est sa date limite ? »
+====================================================================================================
+
+AVANT — recherche dense seule (S2)
+----------------------------------------------------------------------------------------------------
+ [1] cosinus   0.843 | Avis 26-116017 | dense #1
+     Couverture d'assurance des aéronefs et biens matériels embarqués de Météo-France
+     METEO-FRANCE | dép. 94, 31
+ [2] cosinus   0.840 | Avis 26-114906 | dense #2
+     2026A0226 - Fourniture et livraison d'eau de source pour les besoins du département
+     CD des A-M - Direction des Achats et de la Logistique | dép. 06
+ [3] cosinus   0.840 | Avis 26-115899 | dense #3
+     Le présent marché a pour objet la fourniture, la livraison, l'installation, la mise en o
+     Université de Lorraine | dép. 54
+ [4] cosinus   0.839 | Avis 26-116076 | dense #4
+     Exploitation et la maintenance préventive des installations relevant du périmètre défini
+     ENSAIT | dép. 59
+ [5] cosinus   0.839 | Avis 26-115408 | dense #5
+     Renforcement des couches de roulement et grosses réparations en matériaux enrobés des Ro
+     Département de L'Indre | dép. 36
+
+APRÈS — dense + BM25 → RRF (k=60) → Cross-Encoder (S3)
+----------------------------------------------------------------------------------------------------
+ [1] rerank    0.130 | Avis 26-116311 | BM25 #2
+     27SRP03 - Réhabilitation du pont de Saint Just
+     Département de l'Ardèche | dép. 07
+ [2] rerank    0.076 | Avis 26-116311 | BM25 #3
+     27SRP03 - Réhabilitation du pont de Saint Just
+     Département de l'Ardèche | dép. 07
+ [3] rerank    0.053 | Avis 26-116311 | dense #6, BM25 #1
+     27SRP03 - Réhabilitation du pont de Saint Just
+     Département de l'Ardèche | dép. 07
+ [4] rerank    0.000 | Avis 26-114906 | dense #2
+     2026A0226 - Fourniture et livraison d'eau de source pour les besoins du département
+     CD des A-M - Direction des Achats et de la Logistique | dép. 06
+ [5] rerank    0.000 | Avis 26-114715 | BM25 #4
+     Marché d'Assistance à maitrise d'ouvrage urbaine pour la réalisation du projet urbain Cr
+     SGP IMMOBILIER | dép. 75, 77, 78, 91, 92, 93, 94, 95
+
+Latence par étape (S3)
+----------------------------------------------------------------------------------------------------
+  Encodage E5                20.5 ms   (seuil < 30 ms)  OK 
+  Dense Qdrant Top-20        11.1 ms   (seuil < 40 ms)  OK 
+  BM25 Top-20                 0.7 ms   (seuil < 15 ms)  OK 
+  Fusion RRF                  0.1 ms   (seuil < 5 ms)  OK 
+  Cross-Encoder 10→5        539.6 ms   (seuil < 150 ms)  HORS SLA
+  Retrieval total           587.5 ms   (dense et BM25 en parallèle)
+(code 0) 20:06:34
+
+===== python scripts/verif_complete.py (20:06:34)
+== S4 : démarrage d'Uvicorn (python -m uvicorn app.api.main:app --port 8001)
+GET /health -> {'status': 'healthy', 'version': '1.0.0', 'services': {'qdrant': True, 'postgresql': True, 'reranker': True}, 'collection_points': 6815, 'llm': 'gemini:gemini-3.5-flash-lite', 'timestamp': '2026-12-25T19:06:52.805865Z'}
+GET /docs -> 200 (Swagger)
+POST prompt vide -> 422 {'error': 'Requête invalide', 'detail': [{'champ': 'prompt', 'message': 'String should have at least 3 characters'}]}
+
+POST /api/v1/chat/stream (SSE, réception au fil de l'eau) :
+
+  [   493 ms] status: Recherche hybride : Qdrant (dense) + BM25, fusion RRF…
+
+  [  1967 ms] status: Reranking Cross-Encoder terminé, génération en cours…
+
+  [  1967 ms] sources: ['26-116311', '26-116311', '26-116311', '26-114906', '26-114715']
+La référence 27SRP03 correspond à l'objet « Réhabilitation du pont de Saint Just » [Avis BOAMP 26-116311]. Ce marché de type travaux est passé par le Département de l'Ardèche (département 07) [Avis BOAMP 26-116311]. La date limite de réponse pour cette consultation est fixée au 29/01/2027 à 12:00 [Avis BOAMP 26-116311].
+  [  3376 ms] done: {'type': 'done', 'session_id': 'verif', 'total_latency_ms': 2883.8, 'ttft_ms': 2648.1, 'timings_ms': {'encode': 39.6, 'dense': 26.2, 'sparse': 0.6, 'rrf': 0.1, 'rerank': 1373.3, 'retrieval_total': 1473.3, 'ttft': 1171.4, 'generation': 1406.4}, 'usage': {'completion_tokens': 123, 'prompt_tokens': 1121, 'total_tokens': 1244}}
+
+GET /api/v1/history -> total 6 | dernier : assistant La référence 27SRP03 correspond à l'objet « Réhabilitation du pont de Saint Just
+
+Serveur arrêté.
+(code 0) 20:06:59
+FIN

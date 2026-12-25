@@ -46,8 +46,9 @@ async def ensure_collection(
             )
         logger.info("Collection '%s' déjà présente (dim=%d).", name, dim)
     else:
-        logger.info("Création de '%s' (dim=%d, Cosine, HNSW m=%d, ef_construct=%d).",
-                    name, dim, m, ef_construct)
+        logger.info(
+            "Création de '%s' (dim=%d, Cosine, HNSW m=%d, ef_construct=%d).", name, dim, m, ef_construct
+        )
         await client.create_collection(
             collection_name=name,
             vectors_config=qm.VectorParams(size=dim, distance=qm.Distance.COSINE),
@@ -73,8 +74,7 @@ async def upsert_batch(
             if attempt == retries:
                 raise
             delay = 0.5 * 2 ** (attempt - 1)
-            logger.warning("Upsert échoué (%s), tentative %d/%d dans %.1fs", exc, attempt,
-                           retries, delay)
+            logger.warning("Upsert échoué (%s), tentative %d/%d dans %.1fs", exc, attempt, retries, delay)
             await asyncio.sleep(delay)
     raise RuntimeError("unreachable")
 

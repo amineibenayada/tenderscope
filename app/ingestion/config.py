@@ -38,12 +38,13 @@ class Settings:
     qdrant_prefer_grpc: bool = field(
         default_factory=lambda: _env("QDRANT_PREFER_GRPC", "true").lower() in ("1", "true", "yes")
     )
-    collection: str = field(
-        default_factory=lambda: _env("QDRANT_COLLECTION_NAME", "tenderscope_avis")
-    )
+    collection: str = field(default_factory=lambda: _env("QDRANT_COLLECTION_NAME", "tenderscope_avis"))
     embedding_model: str = field(
         default_factory=lambda: _env("EMBEDDING_MODEL_NAME", "intfloat/multilingual-e5-small")
     )
+    # torch : sentence-transformers (développement). onnx : ONNX Runtime int8 (image Docker < 350 Mo).
+    inference_backend: str = field(default_factory=lambda: _env("INFERENCE_BACKEND", "torch").lower())
+    models_dir: str = field(default_factory=lambda: _env("MODELS_DIR", "models"))
     embedding_device: str = field(default_factory=lambda: _env("EMBEDDING_DEVICE", "cpu"))
     database_url: str = field(
         default_factory=lambda: _env(
@@ -51,9 +52,7 @@ class Settings:
         )
     )
     hnsw_m: int = field(default_factory=lambda: int(_env("QDRANT_HNSW_M", "16")))
-    hnsw_ef_construct: int = field(
-        default_factory=lambda: int(_env("QDRANT_HNSW_EF_CONSTRUCT", "100"))
-    )
+    hnsw_ef_construct: int = field(default_factory=lambda: int(_env("QDRANT_HNSW_EF_CONSTRUCT", "100")))
 
     @property
     def query_prefix(self) -> str:
@@ -61,9 +60,7 @@ class Settings:
 
     @property
     def passage_prefix(self) -> str:
-        return os.getenv(
-            "EMBEDDING_PASSAGE_PREFIX", _default_prefix(self.embedding_model, "passage")
-        )
+        return os.getenv("EMBEDDING_PASSAGE_PREFIX", _default_prefix(self.embedding_model, "passage"))
 
 
 def get_settings() -> Settings:
