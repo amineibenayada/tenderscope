@@ -63,7 +63,8 @@ jobs:
           docker build -f Dockerfile.frontend -t tenderscope-frontend frontend
       - name: Taille du backend (moins de 350 Mo) et exécution sans root
         run: |
-          size=$(( $(docker image inspect tenderscope-backend --format '{{.Size}}') / 1000000 ))
+          # Taille décompressée réelle (« docker image inspect » peut renvoyer la taille compressée).
+          size=$(( $(docker export "$(docker create tenderscope-backend)" | wc -c) / 1000000 ))
           echo "Image backend : ${size} Mo"
           echo "Image backend : ${size} Mo" >> "$GITHUB_STEP_SUMMARY"
           test "$size" -lt 350
