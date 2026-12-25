@@ -1,0 +1,7 @@
+# Contexte du backend : seuls app/, scripts/ et les requirements sont utiles.
+*
+!app
+!scripts
+!requirements-prod.txt
+**/__pycache__
+scripts/windows

@@ -1,0 +1,41 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: tenderscope
+  namespace: tenderscope
+  annotations:
+    # Indispensable au streaming SSE : Nginx ne doit ni accumuler la réponse, ni la couper.
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    nginx.ingress.kubernetes.io/limit-rps: "10"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: tenderscope.local
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend: { service: { name: backend, port: { name: http } } }
+          - path: /health
+            pathType: Prefix
+            backend: { service: { name: backend, port: { name: http } } }
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: frontend, port: { name: http } } }
+---
+# Les bases ne sont joignables que par le backend.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: databases-from-backend-only
+  namespace: tenderscope
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app, operator: In, values: [qdrant, postgres] }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app: backend }

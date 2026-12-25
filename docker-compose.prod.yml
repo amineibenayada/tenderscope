@@ -1,0 +1,120 @@
+# TenderScope — pile de production locale :
+#   docker compose -f docker-compose.prod.yml up --build -d
+#   Interface : http://localhost:3000   ·   Swagger : http://localhost:8000/docs
+#
+# Mêmes volumes que docker-compose.yml : les avis déjà indexés en développement sont réutilisés.
+# Première installation sans données :
+#   docker compose -f docker-compose.prod.yml --profile ingest run --rm ingest
+
+name: tenderscope
+
+x-hardening: &hardening
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  read_only: true
+  logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+
+x-backend-env: &backend-env
+  ENVIRONMENT: production
+  INFERENCE_BACKEND: onnx
+  MODELS_DIR: /models
+  QDRANT_HOST: qdrant
+  QDRANT_REST_PORT: "6333"
+  QDRANT_GRPC_PORT: "6334"
+  DATABASE_URL: postgresql://${POSTGRES_USER:-appuser}:${POSTGRES_PASSWORD:?Definissez POSTGRES_PASSWORD dans .env}@db:5432/${POSTGRES_DB:-tenderscope}
+
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.9.0
+    container_name: tenderscope_qdrant
+    restart: unless-stopped
+    ports: ["127.0.0.1:6333:6333"]        # tableau de bord, accessible depuis cette machine seulement
+    volumes: ["qdrant_data:/qdrant/storage"]
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333 && echo -e \"GET /healthz HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && grep -q \"200 OK\" <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  db:
+    image: postgres:16-alpine
+    container_name: tenderscope_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-appuser}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Definissez POSTGRES_PASSWORD dans .env}
+      POSTGRES_DB: ${POSTGRES_DB:-tenderscope}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+    networks: [data]                      # aucun port publié : joignable uniquement par le backend
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-appuser} -d ${POSTGRES_DB:-tenderscope}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  models:                                 # télécharge les modèles ONNX une seule fois, puis s'arrête
+    build: { context: ., dockerfile: Dockerfile.backend }
+    image: tenderscope-backend:latest
+    command: ["python", "scripts/download_models.py"]
+    environment: { MODELS_DIR: /models }
+    volumes: ["models_data:/models"]
+    networks: [web]
+    healthcheck: { disable: true }
+    restart: "on-failure:3"
+
+  backend:
+    <<: *hardening
+    build: { context: ., dockerfile: Dockerfile.backend }
+    image: tenderscope-backend:latest
+    container_name: tenderscope_backend
+    env_file: [.env]                      # clé Gemini ; jamais copiée dans l'image
+    environment: *backend-env
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: ["models_data:/models:ro"]
+    tmpfs: ["/tmp", "/app/.cache:uid=10001,gid=10001"]
+    networks: [web, data]
+    depends_on:
+      qdrant: { condition: service_healthy }
+      db: { condition: service_healthy }
+      models: { condition: service_completed_successfully }
+    deploy: { resources: { limits: { memory: 2g } } }
+
+  frontend:
+    <<: *hardening
+    build: { context: ./frontend, dockerfile: ../Dockerfile.frontend }
+    image: tenderscope-frontend:latest
+    container_name: tenderscope_frontend
+    ports: ["127.0.0.1:3000:3000"]
+    tmpfs: ["/tmp", "/app/.next/cache:uid=10001,gid=10001"]
+    networks: [web]
+    depends_on: { backend: { condition: service_healthy } }
+    deploy: { resources: { limits: { memory: 512m } } }
+
+  ingest:
+    profiles: [ingest]
+    image: tenderscope-backend:latest
+    command: ["python", "scripts/ingest.py", "--input", "data/raw/sample"]
+    env_file: [.env]
+    environment: { <<: *backend-env, QDRANT_PREFER_GRPC: "true" }
+    volumes: ["models_data:/models:ro", "./data:/app/data", "./reports:/app/reports"]
+    networks: [data]
+    healthcheck: { disable: true }
+    depends_on:
+      qdrant: { condition: service_healthy }
+      db: { condition: service_healthy }
+      models: { condition: service_completed_successfully }
+
+networks:
+  web:
+  data:
+
+volumes:
+  qdrant_data:
+  postgres_data:
+  models_data:

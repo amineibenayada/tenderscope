@@ -1,0 +1,33 @@
+# syntax=docker/dockerfile:1
+# TenderScope — backend FastAPI. Build multi-stage, image finale sans pip, sans compilateur, sans root.
+
+# --- Étape 1 : dépendances ---------------------------------------------------------------------
+FROM python:3.11-slim AS builder
+ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends binutils
+COPY requirements-prod.txt .
+RUN pip install --no-compile --target=/deps -r requirements-prod.txt
+# Allègement (environ 65 Mo) : outils de conversion ONNX, compilateur gRPC, client Hugging Face
+# (les modèles sont téléchargés par scripts/download_models.py), tests, symboles de débogage.
+RUN cd /deps \
+ && rm -rf onnxruntime/transformers onnxruntime/tools onnxruntime/quantization onnxruntime/datasets \
+           grpc_tools huggingface_hub* hf_xet* fsspec* numpy/f2py bin \
+ && find . -type d \( -name tests -o -name test -o -name __pycache__ \) -prune -exec rm -rf {} + \
+ && find . -name '*.pyi' -delete \
+ && find . -name '*.so*' -exec strip --strip-unneeded {} +
+
+# --- Étape 2 : exécution ------------------------------------------------------------------------
+FROM python:3.11-slim AS runtime
+ENV PYTHONPATH=/deps:/app PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUTF8=1 \
+    INFERENCE_BACKEND=onnx MODELS_DIR=/models
+RUN groupadd --gid 10001 app && useradd --uid 10001 --gid app --no-create-home app \
+ && mkdir -p /models /app/.cache && chown -R app:app /models /app/.cache
+WORKDIR /app
+COPY --from=builder /deps /deps
+COPY app ./app
+COPY scripts ./scripts
+USER 10001
+EXPOSE 8000
+HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=5 \
+  CMD ["python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health/ready', timeout=4)"]
+CMD ["python", "-m", "uvicorn", "app.api.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-server-header"]
