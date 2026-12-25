@@ -6,7 +6,8 @@ import pytest
 from pydantic import ValidationError
 
 from app.schemas.chat import Percentiles, QueryRequest
-from app.services.rag_engine import Hit, HybridRAGEngine, llm_config
+from app.services import llm_client
+from app.services.rag_engine import REFUSAL, Hit, HybridRAGEngine, llm_config
 
 QUESTION = "À quoi correspond la référence 27SRP03 ?"
 
@@ -112,3 +113,55 @@ def test_llm_config_reads_environment(monkeypatch):
     assert llm_config("ollama")["api_key"] == "ollama"
     assert llm_config("fournisseur-inconnu")["provider"] == "gemini"
     assert llm_config()["model"] == "modele-test"
+
+
+def scripted_llm(monkeypatch, *replies):
+    """LLM simulé : une réponse par appel, par petits morceaux ; une exception est levée."""
+    calls = []
+
+    async def fake_stream(llm, model, messages, timings=None, usage=None, max_tokens=1024):
+        reply = replies[len(calls)]
+        calls.append(messages)
+        if isinstance(reply, Exception):
+            raise reply
+        for i in range(0, len(reply), 7):
+            yield reply[i : i + 7]
+        if usage is not None:
+            usage.update(prompt_tokens=100)
+
+    monkeypatch.setattr(llm_client, "astream_chat", fake_stream)
+    return calls
+
+
+async def generate(rag, question=QUESTION, usage=None):
+    hits = rag.retrieve(question).hits
+    return "".join([t async for t in rag.astream_generate(question, hits, {}, usage)])
+
+
+async def test_wrong_refusal_is_retried_once_and_hidden(rag, monkeypatch):
+    calls = scripted_llm(monkeypatch, REFUSAL, "Un pont [Avis 26-116311].")
+    usage: dict[str, int] = {}
+    assert await generate(rag, usage=usage) == "Un pont [Avis 26-116311]."
+    assert len(calls) == 2 and usage["prompt_tokens"] == 200
+
+
+async def test_second_refusal_is_respected(rag, monkeypatch):
+    calls = scripted_llm(monkeypatch, REFUSAL, REFUSAL)
+    assert await generate(rag) == REFUSAL and len(calls) == 2
+
+
+async def test_refusal_is_kept_when_the_retry_fails(rag, monkeypatch):
+    scripted_llm(monkeypatch, REFUSAL, llm_client.LLMError("quota"))
+    assert await generate(rag) == REFUSAL
+
+
+async def test_refusal_without_relevant_passage_is_not_retried(rag, monkeypatch):
+    calls = scripted_llm(monkeypatch, REFUSAL)
+    hits = rag.retrieve(QUESTION, mode="hybrid").hits  # aucun score Cross-Encoder
+    assert "".join([t async for t in rag.astream_generate(QUESTION, hits)]) == REFUSAL and len(calls) == 1
+
+
+async def test_answer_starting_like_a_refusal_is_complete(rag, monkeypatch):
+    text = "Je ne trouve que deux lots [Avis 26-116311]."
+    calls = scripted_llm(monkeypatch, text)
+    assert await generate(rag) == text and len(calls) == 1

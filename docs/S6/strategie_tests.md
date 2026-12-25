@@ -4,7 +4,7 @@
 
 | Mesure | Valeur | Cible |
 |---|---|---|
-| Tests | 101, tous réussis | 100 % |
+| Tests | 106, tous réussis | 100 % |
 | Durée de la suite | 1 à 3 s | < 3 s |
 | Couverture de `app/` | 90 % | ≥ 80 % |
 | Appels réseau, appels LLM payants | 0 | 0 |
@@ -31,6 +31,7 @@ Seules les frontières du système sont simulées : client Qdrant, poids des mod
 | Panne | Comportement attendu |
 |---|---|
 | Qdrant arrêté | Repli sur BM25 (en mémoire), l'interface l'annonce |
+| Refus injustifié du LLM (passage pertinent trouvé) | Question reposée une fois, une seule ; un second refus est conservé |
 | LLM en erreur ou quota atteint | Événement `error` lisible (SSE) ou 503 (JSON) |
 | Exception imprévue | Message générique : aucun détail technique envoyé au client |
 | Dépendance absente | `/health/ready` renvoie 503, `/health/live` reste à 200 |

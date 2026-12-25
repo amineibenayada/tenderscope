@@ -89,16 +89,21 @@ def llm_config(provider: str | None = None) -> dict[str, str]:
 # Seuils de la fiche d'évaluation S3 (ms)
 SLA_MS = {"encode": 30, "dense": 40, "sparse": 15, "rrf": 5, "rerank": 150, "ttft": 600, "total": 1000}
 
+REFUSAL = "Je ne trouve pas cette information dans les avis fournis."
 SYSTEM_PROMPT = (
     "Tu es TenderScope, assistant de veille des marchés publics pour les PME françaises.\n"
     "Règles strictes :\n"
     "1. Réponds UNIQUEMENT à partir des extraits d'avis BOAMP fournis dans le contexte.\n"
-    "2. Chaque fait (acheteur, objet, date limite, montant, lot) doit être suivi de sa source "
+    "2. Des extraits hors sujet peuvent être présents : ignore-les. Dès qu'un extrait concerne la "
+    "question, réponds avec ce qu'il contient.\n"
+    "3. Chaque fait (acheteur, objet, date limite, montant, lot) doit être suivi de sa source "
     "entre crochets, par exemple [Avis 26-116360].\n"
-    "3. Si l'information n'est pas dans le contexte, réponds exactement : "
-    "« Je ne trouve pas cette information dans les avis fournis. » N'invente jamais.\n"
-    "4. Réponds en français, en 3 à 6 phrases, sans préambule."
+    f"4. Si aucun extrait ne concerne la question, réponds exactement : « {REFUSAL} » N'invente jamais.\n"
+    "5. Réponds en français, en 3 à 6 phrases, sans préambule."
 )
+# Le LLM refuse parfois à tort (1 fois sur 8 mesurée avec l'ancienne consigne). Au-dessus de ce score
+# Cross-Encoder, un passage pertinent existe : un refus est alors redemandé une fois, une seule.
+REFUSAL_RETRY_MIN_SCORE = 0.01
 
 # --- Tokenisation lexicale (BM25) -------------------------------------------------------------
 _STOPWORDS = set(
@@ -586,13 +591,45 @@ class HybridRAGEngine:
         timings: dict[str, float] | None = None,
         usage: dict[str, int] | None = None,
     ) -> AsyncIterator[str]:
-        """Version asynchrone (httpx.AsyncClient) utilisée par l'API FastAPI : aucun appel bloquant."""
-        from app.services.llm_client import astream_chat
+        """Version asynchrone (httpx.AsyncClient) utilisée par l'API FastAPI : aucun appel bloquant.
 
-        async for token in astream_chat(
-            self.llm, self.llm_model, self.build_messages(question, hits), timings, usage
-        ):
-            yield token
+        Le début du texte est retenu tant qu'il peut encore être la phrase de refus (quelques lettres),
+        pour pouvoir redemander une fois sans que l'utilisateur voie un refus injustifié."""
+        from app.services import llm_client
+
+        messages = self.build_messages(question, hits)
+        relevant = any((h.score_rerank or 0.0) >= REFUSAL_RETRY_MIN_SCORE for h in hits)
+        held, released = "", not relevant
+        async for token in llm_client.astream_chat(self.llm, self.llm_model, messages, timings, usage):
+            if released:
+                yield token
+                continue
+            held += token
+            if (
+                not (text := held.lstrip(" \n«\u00a0"))
+                or REFUSAL.startswith(text)
+                or text.startswith(REFUSAL)
+            ):
+                continue
+            released = True
+            yield held
+        if released:
+            return
+        logger.warning("Refus du LLM malgré un passage pertinent : nouvelle tentative")
+        extra: dict[str, int] = {}
+        answered = False
+        try:
+            async for token in llm_client.astream_chat(self.llm, self.llm_model, messages, timings, extra):
+                answered = True
+                yield token
+        except llm_client.LLMError:
+            if answered:
+                raise
+        if not answered:
+            yield held
+        if usage is not None:  # les deux appels sont comptés
+            for key, value in extra.items():
+                usage[key] = usage.get(key, 0) + value
 
     def answer(
         self,

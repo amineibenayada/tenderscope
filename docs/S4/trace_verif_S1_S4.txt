@@ -1,24 +1,24 @@
-TenderScope - Séance 3 - trace de démonstration (25/12/2026 20:06)
+TenderScope - Séance 3 - trace de démonstration (25/12/2026 22:15)
 
-===== python -m pip install -q aiosqlite pydantic-settings (20:06:11)
+===== python -m pip install -q aiosqlite pydantic-settings (22:15:17)
 
 [notice] A new release of pip is available: 26.3 -> 26.3.1
 [notice] To update, run: C:\Users\lenovo\Documents\tenderscope\.venv\Scripts\python.exe -m pip install --upgrade pip
-(code 0) 20:06:12
+(code 0) 22:15:18
 
-===== python -m pytest -q (20:06:12)
-..................................................sss................... [ 72%]
-............................                                             [100%]
-97 passed, 3 skipped in 1.20s
-(code 0) 20:06:16
+===== python -m pytest -q (22:15:18)
+..................................................sss................... [ 67%]
+..................................                                       [100%]
+103 passed, 3 skipped in 2.72s
+(code 0) 22:15:26
 
-===== python scripts/search_test.py -q maintenance du parc informatique -d 75 -k 3 (20:06:16)
+===== python scripts/search_test.py -q maintenance du parc informatique -d 75 -k 3 (22:15:26)
 
 ========================================================================================
  TENDERSCOPE — Retrieval dense Top-3  |  collection 'tenderscope_avis' (6815 chunks)
  Question : « maintenance du parc informatique »
  Filtres  : {'departement': '75'}
- Latence  : encodage 38.4 ms | recherche HNSW 9.0 ms
+ Latence  : encodage 72.7 ms | recherche HNSW 9.0 ms
 ========================================================================================
 
 [1] Score cosinus : 0.8697 | Avis 26-117313 | 26-117313_c000 | section « Fiche synthèse »
@@ -41,9 +41,9 @@ TenderScope - Séance 3 - trace de démonstration (25/12/2026 20:06)
 
 ========================================================================================
 
-(code 0) 20:06:24
+(code 0) 22:15:43
 
-===== python scripts/demo_s3.py -q À quoi correspond la référence 27SRP03 et quelle est sa date limite ? (20:06:24)
+===== python scripts/demo_s3.py -q À quoi correspond la référence 27SRP03 et quelle est sa date limite ? (22:15:43)
 
 ====================================================================================================
  Question : « À quoi correspond la référence 27SRP03 et quelle est sa date limite ? »
@@ -87,32 +87,32 @@ APRÈS — dense + BM25 → RRF (k=60) → Cross-Encoder (S3)
 
 Latence par étape (S3)
 ----------------------------------------------------------------------------------------------------
-  Encodage E5                20.5 ms   (seuil < 30 ms)  OK 
-  Dense Qdrant Top-20        11.1 ms   (seuil < 40 ms)  OK 
-  BM25 Top-20                 0.7 ms   (seuil < 15 ms)  OK 
+  Encodage E5                25.5 ms   (seuil < 30 ms)  OK 
+  Dense Qdrant Top-20         8.5 ms   (seuil < 40 ms)  OK 
+  BM25 Top-20                 0.6 ms   (seuil < 15 ms)  OK 
   Fusion RRF                  0.1 ms   (seuil < 5 ms)  OK 
-  Cross-Encoder 10→5        539.6 ms   (seuil < 150 ms)  HORS SLA
-  Retrieval total           587.5 ms   (dense et BM25 en parallèle)
-(code 0) 20:06:34
+  Cross-Encoder 10→5        843.2 ms   (seuil < 150 ms)  HORS SLA
+  Retrieval total           892.8 ms   (dense et BM25 en parallèle)
+(code 0) 22:16:06
 
-===== python scripts/verif_complete.py (20:06:34)
+===== python scripts/verif_complete.py (22:16:06)
 == S4 : démarrage d'Uvicorn (python -m uvicorn app.api.main:app --port 8001)
-GET /health -> {'status': 'healthy', 'version': '1.0.0', 'services': {'qdrant': True, 'postgresql': True, 'reranker': True}, 'collection_points': 6815, 'llm': 'gemini:gemini-3.5-flash-lite', 'timestamp': '2026-12-25T19:06:52.805865Z'}
+GET /health -> {'status': 'healthy', 'version': '1.0.0', 'services': {'qdrant': True, 'postgresql': True, 'reranker': True}, 'collection_points': 6815, 'llm': 'gemini:gemini-3.5-flash-lite', 'timestamp': '2026-12-25T21:16:28.229022Z'}
 GET /docs -> 200 (Swagger)
 POST prompt vide -> 422 {'error': 'Requête invalide', 'detail': [{'champ': 'prompt', 'message': 'String should have at least 3 characters'}]}
 
 POST /api/v1/chat/stream (SSE, réception au fil de l'eau) :
 
-  [   493 ms] status: Recherche hybride : Qdrant (dense) + BM25, fusion RRF…
+  [   402 ms] status: Recherche hybride : Qdrant (dense) + BM25, fusion RRF…
 
-  [  1967 ms] status: Reranking Cross-Encoder terminé, génération en cours…
+  [  1707 ms] status: Reranking Cross-Encoder terminé, génération en cours…
 
-  [  1967 ms] sources: ['26-116311', '26-116311', '26-116311', '26-114906', '26-114715']
-La référence 27SRP03 correspond à l'objet « Réhabilitation du pont de Saint Just » [Avis BOAMP 26-116311]. Ce marché de type travaux est passé par le Département de l'Ardèche (département 07) [Avis BOAMP 26-116311]. La date limite de réponse pour cette consultation est fixée au 29/01/2027 à 12:00 [Avis BOAMP 26-116311].
-  [  3376 ms] done: {'type': 'done', 'session_id': 'verif', 'total_latency_ms': 2883.8, 'ttft_ms': 2648.1, 'timings_ms': {'encode': 39.6, 'dense': 26.2, 'sparse': 0.6, 'rrf': 0.1, 'rerank': 1373.3, 'retrieval_total': 1473.3, 'ttft': 1171.4, 'generation': 1406.4}, 'usage': {'completion_tokens': 123, 'prompt_tokens': 1121, 'total_tokens': 1244}}
+  [  1707 ms] sources: ['26-116311', '26-116311', '26-116311', '26-114906', '26-114715']
+La référence 27SRP03 correspond aux travaux de « Réhabilitation du pont de Saint Just », lancés par le Département de l'Ardèche (dép. 07) [Avis BOAMP 26-116311]. La date limite de réponse pour ce marché est fixée au 29 janvier 2027 à 12h00 [Avis BOAMP 26-116311].
+  [  2941 ms] done: {'type': 'done', 'session_id': 'verif', 'total_latency_ms': 2539.3, 'ttft_ms': 2363.6, 'timings_ms': {'encode': 38.9, 'dense': 11.0, 'sparse': 0.6, 'rrf': 0.1, 'rerank': 1220.6, 'retrieval_total': 1303.2, 'ttft': 1057.4, 'generation': 1232.6}, 'usage': {'completion_tokens': 99, 'prompt_tokens': 1151, 'total_tokens': 1250}}
 
-GET /api/v1/history -> total 6 | dernier : assistant La référence 27SRP03 correspond à l'objet « Réhabilitation du pont de Saint Just
+GET /api/v1/history -> total 10 | dernier : assistant La référence 27SRP03 correspond aux travaux de « Réhabilitation du pont de Saint
 
 Serveur arrêté.
-(code 0) 20:06:59
+(code 0) 22:16:33
 FIN
