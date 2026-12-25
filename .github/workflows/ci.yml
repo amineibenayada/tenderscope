@@ -5,17 +5,73 @@ on:
     branches: [main, develop]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  quality:
+  backend:
+    name: Backend (Ruff, mypy, Pytest)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Dépendances légères (les tests unitaires n'exigent ni torch ni Qdrant)
-        run: pip install pytest pytest-asyncio ruff python-dotenv numpy scipy
-      - name: Lint Ruff
-        run: ruff check .
-      - name: Tests unitaires
-        run: pytest -q
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements-test.txt
+      - name: Lint et format
+        run: ruff check . && ruff format --check .
+      - name: Typage
+        run: mypy app
+      - name: Tests et couverture (échec sous 80 %)
+        run: pytest -v --cov --cov-report=term-missing
+
+  frontend:
+    name: Frontend (TypeScript, ESLint, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run build
+
+  images:
+    name: Images Docker et manifests
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fichier Compose de production
+        run: touch .env && POSTGRES_PASSWORD=ci docker compose -f docker-compose.prod.yml config --quiet
+      - name: Construction
+        run: |
+          docker build -f Dockerfile.backend -t tenderscope-backend .
+          docker build -f Dockerfile.frontend -t tenderscope-frontend frontend
+      - name: Taille du backend (moins de 350 Mo) et exécution sans root
+        run: |
+          size=$(( $(docker image inspect tenderscope-backend --format '{{.Size}}') / 1000000 ))
+          echo "Image backend : ${size} Mo"
+          echo "Image backend : ${size} Mo" >> "$GITHUB_STEP_SUMMARY"
+          test "$size" -lt 350
+          test "$(docker run --rm tenderscope-backend id -u)" = 10001
+          test "$(docker run --rm tenderscope-frontend id -u)" = 10001
+      - name: L'application se charge dans l'image
+        run: docker run --rm tenderscope-backend python -c "import app.api.main, onnxruntime, tokenizers"
+      - name: Manifests Kubernetes
+        run: |
+          curl -sSfL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar xz kubeconform
+          ./kubeconform -strict -summary -ignore-filename-pattern kustomization.yaml k8s
