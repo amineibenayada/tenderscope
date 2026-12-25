@@ -40,6 +40,6 @@ Next.js 14 (App Router), React 18, TypeScript strict, TailwindCSS, `@microsoft/f
 
 ## Limites connues
 
-- Le TTFT dépasse l'objectif de 800 ms : l'API Gemini gratuite met à elle seule 1 à 4 s à répondre. Le Cross-Encoder, lui, est passé sous 150 ms dans la version Docker (`docs/S7/deploiement.md`). Le détail par étape est affiché dans le panneau Mesures.
+- Le TTFT dépasse l'objectif de 800 ms : l'API Gemini gratuite met à elle seule 1 à 4 s à répondre. Le Cross-Encoder, lui, est passé d'environ 500 ms à 135-158 ms dans la version Docker (`docs/S7/deploiement.md`). Le détail par étape est affiché dans le panneau Mesures.
 - Le score Cross-Encoder est faible sur les codes exacts (0,130 pour « 27SRP03 ») : il sert à classer, pas à donner une probabilité.
 - Chaque question est indépendante : le backend n'utilise pas les échanges précédents comme contexte.

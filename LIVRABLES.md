@@ -138,7 +138,7 @@ Mesures complémentaires : `docs/S3/benchmark_retrieval_s3.md` (dense contre hyb
 | Critère de la grille du jury | Fichier | Statut |
 |---|---|---|
 | Image backend multi-stage < 350 Mo, UID 10001 | `Dockerfile.backend` : 335 Mo (contrôlé par la CI) | ✅ |
-| Latence du reranker < 150 ms | 135 ms avec ONNX int8 (`docs/S7/deploiement.md`) | ✅ |
+| Latence du reranker < 150 ms | 135 à 158 ms selon la charge, avec ONNX int8 (`docs/S7/deploiement.md`) | ✅ |
 | Compose de production avec sondes de santé | `docker-compose.prod.yml` | ✅ |
 | Manifests Kubernetes (Ingress, Services, HPA) | `k8s/` (validés par kubeconform dans la CI) | ✅ |
 | Rapport final PDF et support de soutenance | | ⏳ |

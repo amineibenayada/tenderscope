@@ -19,7 +19,7 @@ x-backend-env: &backend-env
   ENVIRONMENT: production
   INFERENCE_BACKEND: onnx
   MODELS_DIR: /models
-  # Réglage mesuré (docs/S7/deploiement.md) : 135 ms de reranking, même Recall@5 que 10 x 128 tokens.
+  # Réglage mesuré (docs/S7/deploiement.md) : 135 à 158 ms de reranking, même Recall@5 que 10 x 128 tokens.
   RERANK_CANDIDATES: "8"
   RERANK_MAX_LENGTH: "96"
   QDRANT_HOST: qdrant
